@@ -1,0 +1,15 @@
+{
+  "name": "darklands",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Project Darklands - Browser-based Dark Fantasy RPG",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @darklands/client",
+    "build": "npm run build -w @darklands/client"
+  }
+}
