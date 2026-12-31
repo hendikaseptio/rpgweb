@@ -14,6 +14,7 @@ import { generateRegion, generateWorldMap, getRegion } from "@darklands/world-ge
 import { Hud } from "../ui/Hud";
 import { WorldMapUI } from "../ui/WorldMapUI";
 import { CAMERA_LERP, CAMERA_ZOOM, START_REGION, WORLD_SEED } from "./config";
+import { EdgeArrows } from "./EdgeArrows";
 import { Player } from "./Player";
 import { RegionRenderer } from "./RegionRenderer";
 import { loadTileTextures } from "./tileTextures";
@@ -45,6 +46,7 @@ export class Game {
   private readonly discovered = new Set<string>();
 
   private renderer!: RegionRenderer;
+  private edgeArrows!: EdgeArrows;
   private worldLayer!: Container;
   private ysortLayer!: Container;
   private player!: Player;
@@ -73,15 +75,16 @@ export class Game {
     this.container.appendChild(this.app.canvas);
 
     this.renderer = new RegionRenderer(tileTextures);
+    this.edgeArrows = new EdgeArrows();
     this.ysortLayer = new Container();
     this.ysortLayer.sortableChildren = true;
     this.worldLayer = new Container();
-    this.worldLayer.addChild(this.renderer.groundLayer, this.ysortLayer);
+    // Urutan layer: ground -> panah tile tepi -> pemain/entity (y-sorted).
+    this.worldLayer.addChild(this.renderer.groundLayer, this.edgeArrows.layer, this.ysortLayer);
     this.app.stage.addChild(this.worldLayer);
 
     this.mapUI = new WorldMapUI(this.container);
     this.hud = new Hud(this.container, {
-      onTravel: (direction) => this.travel(direction),
       onToggleMap: () => this.toggleMap(),
     });
 
@@ -102,6 +105,8 @@ export class Game {
           layer: { x: this.worldLayer.x, y: this.worldLayer.y, scale: this.worldLayer.scale.x },
           camera: { x: this.camX, y: this.camY },
           playerPixel: { x: this.player.pixelX, y: this.player.pixelY },
+          size: { w: this.generated.width, h: this.generated.height },
+          entrances: this.generated.entrances,
         }),
       };
     }
@@ -135,20 +140,71 @@ export class Game {
     const canvas = this.app.canvas as HTMLCanvasElement;
     canvas.addEventListener("pointerdown", (event) => {
       if (this.mapUI.isOpen || event.button !== 0) return;
-      const tile = this.screenToTile(event.offsetX, event.offsetY);
+      const world = this.screenToWorld(event.offsetX, event.offsetY);
+      const tile = this.worldToTile(world.x, world.y);
       if (!tile) return;
+
+      // Klik pada tile tepi yang punya panah = langsung pindah region.
+      const edgeDirection = this.travelDirectionAt(tile, world.x, world.y);
+      if (edgeDirection) {
+        this.travel(edgeDirection);
+        return;
+      }
+
       const path = this.findPathTo(tile);
       if (path.length > 0) this.player.setPath(path);
     });
+
+    canvas.addEventListener("pointermove", (event) => {
+      if (this.mapUI.isOpen) return;
+      const world = this.screenToWorld(event.offsetX, event.offsetY);
+      const tile = this.worldToTile(world.x, world.y);
+      const overArrow =
+        tile !== null && this.travelDirectionAt(tile, world.x, world.y) !== null;
+      canvas.style.cursor = overArrow ? "pointer" : "";
+    });
   }
 
-  private screenToTile(screenX: number, screenY: number): TilePoint | null {
-    const worldX = (screenX - this.worldLayer.x) / this.worldLayer.scale.x;
-    const worldY = (screenY - this.worldLayer.y) / this.worldLayer.scale.y;
+  private screenToWorld(screenX: number, screenY: number): TilePoint {
+    return {
+      x: (screenX - this.worldLayer.x) / this.worldLayer.scale.x,
+      y: (screenY - this.worldLayer.y) / this.worldLayer.scale.y,
+    };
+  }
+
+  private worldToTile(worldX: number, worldY: number): TilePoint | null {
     const x = Math.floor(worldX / TILE_SIZE);
     const y = Math.floor(worldY / TILE_SIZE);
     if (x < 0 || y < 0 || x >= this.generated.width || y >= this.generated.height) return null;
     return { x, y };
+  }
+
+  /**
+   * Bila tile berada di tepi region yang punya koneksi, kembalikan arah koneksi
+   * yang tepinya paling dekat dengan titik klik. Di tile sudut bisa ada dua arah.
+   */
+  private travelDirectionAt(tile: TilePoint, worldX: number, worldY: number): Direction | null {
+    const { width, height, entrances } = this.generated;
+    const localX = worldX - tile.x * TILE_SIZE;
+    const localY = worldY - tile.y * TILE_SIZE;
+    const candidates: Array<{ direction: Direction; distance: number }> = [];
+
+    if (tile.x === 0 && entrances.west) {
+      candidates.push({ direction: "west", distance: localX });
+    }
+    if (tile.x === width - 1 && entrances.east) {
+      candidates.push({ direction: "east", distance: TILE_SIZE - localX });
+    }
+    if (tile.y === 0 && entrances.north) {
+      candidates.push({ direction: "north", distance: localY });
+    }
+    if (tile.y === height - 1 && entrances.south) {
+      candidates.push({ direction: "south", distance: TILE_SIZE - localY });
+    }
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => a.distance - b.distance);
+    return candidates[0].direction;
   }
 
   /** Tombol panah: satu langkah tile; bila sudah di tepi region, langsung transisi region. */
@@ -213,25 +269,35 @@ export class Game {
 
   // ---------------------------------------------------------------- region
 
-  private enterRegion(x: number, y: number, travelDirection: Direction | null): void {
-    const region = getRegion(this.world, x, y);
-    if (!region) return;
-
-    this.currentRegion = region;
+  /** Ambil region yang sudah pernah di-generate, atau generate lalu simpan di cache. */
+  private ensureRegion(region: WorldRegion): GeneratedRegion {
     let generated = this.regionCache.get(region.id);
     if (!generated) {
       generated = generateRegion(this.world, region);
       this.regionCache.set(region.id, generated);
     }
+    return generated;
+  }
+
+  private enterRegion(x: number, y: number, travelDirection: Direction | null): void {
+    const region = getRegion(this.world, x, y);
+    if (!region) return;
+
+    this.currentRegion = region;
+    const generated = this.ensureRegion(region);
     this.generated = generated;
     this.renderer.render(generated);
+    this.edgeArrows.render(generated);
 
     // Fog of war: region dikunjungi + tetangga langsung menjadi discovered.
     this.visited.add(region.id);
     this.discovered.add(region.id);
     for (const direction of DIRECTIONS) {
       const neighbor = this.neighborOf(region, direction);
-      if (neighbor) this.discovered.add(neighbor.id);
+      if (!neighbor) continue;
+      this.discovered.add(neighbor.id);
+      // Data tile tetangga disiapkan lebih awal agar thumbnail-nya tampil di World Map.
+      this.ensureRegion(neighbor);
     }
 
     const spawn = this.resolveSpawn(generated, travelDirection);
@@ -246,9 +312,14 @@ export class Game {
     this.camY = this.player.pixelY;
     this.applyCamera();
 
-    this.hud.updateRegion(region, this.world, this.visited.size, this.discovered.size);
+    this.hud.updateRegion(region, this.visited.size, this.discovered.size);
     if (this.mapUI.isOpen) {
-      this.mapUI.render(this.world, { visited: this.visited, discovered: this.discovered }, region);
+      this.mapUI.render(
+        this.world,
+        { visited: this.visited, discovered: this.discovered },
+        region,
+        (id) => this.regionCache.get(id),
+      );
     }
   }
 
@@ -284,7 +355,12 @@ export class Game {
     if (this.mapUI.isOpen) {
       this.mapUI.close();
     } else {
-      this.mapUI.open(this.world, { visited: this.visited, discovered: this.discovered }, this.currentRegion);
+      this.mapUI.open(
+        this.world,
+        { visited: this.visited, discovered: this.discovered },
+        this.currentRegion,
+        (id) => this.regionCache.get(id),
+      );
     }
   }
 

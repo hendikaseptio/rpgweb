@@ -9,8 +9,8 @@ Yang sudah berjalan:
 - **Dunia procedural seed-based**: 64 x 64 region, tiap region 96 x 96 tile (32 px logis), biome Grassland, Forest, Swamp, Mountain, Graveyard, Ruins, dan City (kota utama di tengah dunia). Biome dipilih dari field noise halus supaya batas antar biome menyambung alami.
 - **Isi region**: jalan (path) dari tiap koneksi region menuju hub di tengah region (A* dengan noise cost), tanah (dirt) dari noise + area sekitar jalan + clearing hub, sisanya rumput (grass).
 - **Jalan menyambung antar region**: posisi lintasan jalan di border dihitung dari hash border yang sama untuk kedua region, jadi jalan keluar satu region menyambung dengan jalan masuk region sebelahnya.
-- **Navigasi region**: panah muncul di tepi layar hanya untuk koneksi yang tersedia; bisa juga dengan tombol arrow saat berada di tile paling tepi. Pemain spawn di entrance seberang, satu tile ke dalam.
-- **World Map (tombol M)**: grid 64 x 64 region, warna biome, fog of war (Visited / Discovered / Unknown), posisi pemain, legend. World Map bukan teleport.
+- **Navigasi region**: panah navigasi ditempatkan di atas tile-tile tepi region (satu panah per tile tepi, hanya pada sisi yang punya koneksi — region 96 x 96 tile berarti 96 panah di tiap sisi yang terhubung). Klik tile tepi yang berpanah untuk pindah region; tombol arrow saat berada di tile paling tepi juga bisa. Pemain spawn di entrance seberang, satu tile ke dalam.
+- **World Map (tombol M)**: tiap region punya thumbnail mini (16 x 16 px, dirender dari data tile region: rumput/tanah/jalan + tint biome) sehingga gambaran keseluruhan dunia terbentuk di peta. Fog of war: Visited (terang), Discovered (redup), Unknown (gelap), hover untuk info region, plus marker posisi pemain. World Map bukan teleport.
 - **Karakter sederhana**: klik tile untuk berjalan (BFS), tombol arrow untuk langkah satu tile, kamera mengikuti pemain.
 - **Asset**: tile ground diambil dari `assets/vegetation/grass/grass.png` lewat asset pipeline (`tools/asset-pipeline/extract_terrain_tiles.py`) menjadi `assets/tiles/`.
 
@@ -24,7 +24,7 @@ Belum termasuk: vegetation obstacle (pohon/semak), POI, combat, inventory, persi
 | Arrow keys | Langkah 1 tile (di tepi region dengan koneksi = masuk region sebelah) |
 | M / tombol WORLD MAP | Buka / tutup World Map |
 | Esc | Tutup World Map |
-| Klik panah di tepi layar | Pindah region |
+| Klik tile tepi yang ada panahnya | Pindah region |
 
 ## Menjalankan
 
@@ -49,12 +49,12 @@ Vite menyajikan folder `assets/` repo sebagai public dir (`/tiles/...`).
 apps/
   client/                 Vite + TypeScript + PixiJS
     src/
-      game/               Game.ts, Player.ts, RegionRenderer.ts, config.ts, tileTextures.ts
+      game/               Game.ts, Player.ts, RegionRenderer.ts, EdgeArrows.ts, config.ts, tileTextures.ts
       ui/                 Hud.ts, WorldMapUI.ts
   server/                 placeholder (Fastify nanti)
 packages/
   game-core/              tipe + konstanta dunia (64x64 region, 96x96 tile, 32 px)
-  world-generator/        rng, biome, WorldMapGenerator, RegionGenerator, pathfinding (A*)
+  world-generator/        rng, biome, WorldMapGenerator, RegionGenerator, RegionThumbnail, pathfinding (A*)
   renderer/ animation/ collision/ asset-manager/ entities/ gameplay/   (masih kosong)
 tools/
   asset-pipeline/         extract_terrain_tiles.py
