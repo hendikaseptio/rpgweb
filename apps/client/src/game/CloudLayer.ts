@@ -5,13 +5,17 @@ interface Cloud {
   view: Container;
   /** Kecepatan drift (world px/detik). */
   speed: number;
+  baseY: number;
+  bobPhase: number;
+  bobAmp: number;
+  age: number;
 }
 
-/** Jumlah awan — banyak & lebar supaya ~80% area dunia tertutup. */
-const CLOUD_COUNT = 200;
+/** Jumlah awan — banyak & lebar supaya area terasa berawan tapi tetap ringan. */
+const CLOUD_COUNT = 180;
 /** Opasitas awan (tipis; ketebalan datang dari tumpukan blob). */
-const CLOUD_ALPHA_MIN = 0.07;
-const CLOUD_ALPHA_MAX = 0.15;
+const CLOUD_ALPHA_MIN = 0.03;
+const CLOUD_ALPHA_MAX = 0.08;
 /** Margin di luar region sebelum awan wrap (px). */
 const CLOUD_MARGIN = 500;
 
@@ -44,17 +48,27 @@ export class CloudLayer {
       const alpha =
         CLOUD_ALPHA_MIN + Math.random() * (CLOUD_ALPHA_MAX - CLOUD_ALPHA_MIN);
       const view = createCloud(width, alpha);
+      const baseY = yMin + Math.random() * (yMax - yMin);
       view.x = this.leftBound + Math.random() * this.span;
-      view.y = yMin + Math.random() * (yMax - yMin);
+      view.y = baseY;
       this.layer.addChild(view);
-      this.clouds.push({ view, speed: 5 + Math.random() * 11 }); // 5..16 px/s
+      this.clouds.push({
+        view,
+        speed: 10 + Math.random() * 18, // 10..28 px/s
+        baseY,
+        bobPhase: Math.random() * Math.PI * 2,
+        bobAmp: 2 + Math.random() * 4,
+        age: Math.random() * 10,
+      });
     }
   }
 
-  /** Drift ke kanan pelan + wrap saat keluar area region. */
+  /** Drift ke kanan pelan + bob halus, wrap saat keluar area region. */
   update(dt: number): void {
     for (const cloud of this.clouds) {
+      cloud.age += dt;
       cloud.view.x += cloud.speed * dt;
+      cloud.view.y = cloud.baseY + Math.sin(cloud.age * 0.25 + cloud.bobPhase) * cloud.bobAmp;
       if (cloud.view.x > this.rightBound) cloud.view.x -= this.span;
     }
   }
@@ -67,17 +81,17 @@ export class CloudLayer {
  */
 function createCloud(width: number, alpha: number): Container {
   const cloud = new Container();
-  const blobCount = 4 + Math.floor(Math.random() * 4); // 4..7 blob
+  const blobCount = 3 + Math.floor(Math.random() * 3); // 3..5 blob
 
   for (let i = 0; i < blobCount; i++) {
     const sprite = new Sprite(getSoftBlob());
-    const bw = width * (0.42 + Math.random() * 0.34);
+    const bw = width * (0.38 + Math.random() * 0.3);
     sprite.width = bw;
-    sprite.height = bw * (0.3 + Math.random() * 0.14); // pipih, tipis
+    sprite.height = bw * (0.22 + Math.random() * 0.1); // pipih, tipis
     sprite.anchor.set(0.5);
-    sprite.x = (Math.random() - 0.5) * width * 0.66;
-    sprite.y = (Math.random() - 0.5) * width * 0.07;
-    sprite.alpha = 0.45 + Math.random() * 0.55;
+    sprite.x = (Math.random() - 0.5) * width * 0.7;
+    sprite.y = (Math.random() - 0.5) * width * 0.06;
+    sprite.alpha = 0.28 + Math.random() * 0.32;
     cloud.addChild(sprite);
   }
 
