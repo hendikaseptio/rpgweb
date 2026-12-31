@@ -15,6 +15,7 @@ import { Hud } from "../ui/Hud";
 import { WorldMapUI } from "../ui/WorldMapUI";
 import { CAMERA_LERP, CAMERA_ZOOM, START_REGION, WORLD_SEED } from "./config";
 import { EdgeArrows } from "./EdgeArrows";
+import { PathPreview } from "./PathPreview";
 import { Player } from "./Player";
 import { RegionRenderer } from "./RegionRenderer";
 import { loadTileTextures } from "./tileTextures";
@@ -47,6 +48,7 @@ export class Game {
 
   private renderer!: RegionRenderer;
   private edgeArrows!: EdgeArrows;
+  private pathPreview!: PathPreview;
   private worldLayer!: Container;
   private ysortLayer!: Container;
   private player!: Player;
@@ -76,11 +78,17 @@ export class Game {
 
     this.renderer = new RegionRenderer(tileTextures);
     this.edgeArrows = new EdgeArrows();
+    this.pathPreview = new PathPreview();
     this.ysortLayer = new Container();
     this.ysortLayer.sortableChildren = true;
     this.worldLayer = new Container();
-    // Urutan layer: ground -> panah tile tepi -> pemain/entity (y-sorted).
-    this.worldLayer.addChild(this.renderer.groundLayer, this.edgeArrows.layer, this.ysortLayer);
+    // Urutan layer: ground -> panah tile tepi -> preview path -> pemain/entity (y-sorted).
+    this.worldLayer.addChild(
+      this.renderer.groundLayer,
+      this.edgeArrows.layer,
+      this.pathPreview.layer,
+      this.ysortLayer,
+    );
     this.app.stage.addChild(this.worldLayer);
 
     this.mapUI = new WorldMapUI(this.container);
@@ -107,6 +115,8 @@ export class Game {
           playerPixel: { x: this.player.pixelX, y: this.player.pixelY },
           size: { w: this.generated.width, h: this.generated.height },
           entrances: this.generated.entrances,
+          pathPreviewPoints: this.pathPreviewPoints,
+          mapView: this.mapUI.viewState,
         }),
       };
     }
@@ -144,6 +154,9 @@ export class Game {
       const tile = this.worldToTile(world.x, world.y);
       if (!tile) return;
 
+      this.pathPreview.hide();
+      this.pathPreviewPoints = [];
+
       // Klik pada tile tepi yang punya panah = langsung pindah region.
       const edgeDirection = this.travelDirectionAt(tile, world.x, world.y);
       if (edgeDirection) {
@@ -159,10 +172,37 @@ export class Game {
       if (this.mapUI.isOpen) return;
       const world = this.screenToWorld(event.offsetX, event.offsetY);
       const tile = this.worldToTile(world.x, world.y);
-      const overArrow =
-        tile !== null && this.travelDirectionAt(tile, world.x, world.y) !== null;
+      if (!tile) {
+        this.clearPathPreview();
+        canvas.style.cursor = "";
+        return;
+      }
+
+      // Di atas panah tile tepi klik = pindah region, jadi tidak ada preview jalan.
+      const overArrow = this.travelDirectionAt(tile, world.x, world.y) !== null;
       canvas.style.cursor = overArrow ? "pointer" : "";
+      if (overArrow) {
+        this.clearPathPreview();
+        return;
+      }
+
+      const path = this.findPathTo(tile);
+      this.pathPreviewPoints = path;
+      this.pathPreview.show(path);
     });
+
+    canvas.addEventListener("pointerleave", () => {
+      this.clearPathPreview();
+      canvas.style.cursor = "";
+    });
+  }
+
+  /** Titik-titik preview jalur saat hover (disimpan juga untuk debug hook). */
+  private pathPreviewPoints: TilePoint[] = [];
+
+  private clearPathPreview(): void {
+    this.pathPreviewPoints = [];
+    if (this.pathPreview) this.pathPreview.hide();
   }
 
   private screenToWorld(screenX: number, screenY: number): TilePoint {
@@ -224,6 +264,7 @@ export class Game {
     }
 
     // Untuk saat ini semua tile walkable (obstacle/vegetation collision menyusul).
+    this.clearPathPreview();
     this.player.setPath([next]);
   }
 
@@ -288,6 +329,7 @@ export class Game {
     this.generated = generated;
     this.renderer.render(generated);
     this.edgeArrows.render(generated);
+    this.clearPathPreview();
 
     // Fog of war: region dikunjungi + tetangga langsung menjadi discovered.
     this.visited.add(region.id);
@@ -355,6 +397,7 @@ export class Game {
     if (this.mapUI.isOpen) {
       this.mapUI.close();
     } else {
+      this.clearPathPreview();
       this.mapUI.open(
         this.world,
         { visited: this.visited, discovered: this.discovered },

@@ -10,8 +10,8 @@ Yang sudah berjalan:
 - **Isi region**: jalan (path) dari tiap koneksi region menuju hub di tengah region (A* dengan noise cost), tanah (dirt) dari noise + area sekitar jalan + clearing hub, sisanya rumput (grass).
 - **Jalan menyambung antar region**: posisi lintasan jalan di border dihitung dari hash border yang sama untuk kedua region, jadi jalan keluar satu region menyambung dengan jalan masuk region sebelahnya.
 - **Navigasi region**: panah navigasi ditempatkan di atas tile-tile tepi region (satu panah per tile tepi, hanya pada sisi yang punya koneksi — region 96 x 96 tile berarti 96 panah di tiap sisi yang terhubung). Klik tile tepi yang berpanah untuk pindah region; tombol arrow saat berada di tile paling tepi juga bisa. Pemain spawn di entrance seberang, satu tile ke dalam.
-- **World Map (tombol M)**: tiap region punya thumbnail mini (16 x 16 px, dirender dari data tile region: rumput/tanah/jalan + tint biome) sehingga gambaran keseluruhan dunia terbentuk di peta. Fog of war: Visited (terang), Discovered (redup), Unknown (gelap), hover untuk info region, plus marker posisi pemain. World Map bukan teleport.
-- **Karakter sederhana**: klik tile untuk berjalan (BFS), tombol arrow untuk langkah satu tile, kamera mengikuti pemain.
+- **World Map (tombol M)**: tiap region punya thumbnail mini (16 x 16 px, dirender dari data tile region: rumput/tanah/jalan + tint biome) sehingga gambaran keseluruhan dunia terbentuk di peta. Peta bisa di-zoom in/out (mouse wheel atau tombol + / −), di-pan dengan drag saat ter-zoom, dan di-reset; hover untuk info region. Fog of war: Visited (terang), Discovered (redup), Unknown (gelap), plus marker posisi pemain. World Map bukan teleport.
+- **Karakter sederhana**: klik tile untuk berjalan (BFS), tombol arrow untuk langkah satu tile, kamera mengikuti pemain. Saat hover tile, muncul titik-titik preview jalur yang akan dilalui pemain (penanda lebih besar di tile tujuan); di atas tile panah tepi preview disembunyikan karena klik = pindah region.
 - **Asset**: tile ground diambil dari `assets/vegetation/grass/grass.png` lewat asset pipeline (`tools/asset-pipeline/extract_terrain_tiles.py`) menjadi `assets/tiles/`.
 
 Belum termasuk: vegetation obstacle (pohon/semak), POI, combat, inventory, persistence, multiplayer.
@@ -20,11 +20,14 @@ Belum termasuk: vegetation obstacle (pohon/semak), POI, combat, inventory, persi
 
 | Input | Aksi |
 | --- | --- |
+| Hover tile | Preview titik-titik jalur yang akan dilalui |
 | Klik tile | Berjalan ke tile tujuan |
 | Arrow keys | Langkah 1 tile (di tepi region dengan koneksi = masuk region sebelah) |
 | M / tombol WORLD MAP | Buka / tutup World Map |
 | Esc | Tutup World Map |
 | Klik tile tepi yang ada panahnya | Pindah region |
+| World Map: wheel / tombol + − / Reset | Zoom in, zoom out, reset tampilan peta |
+| World Map: drag | Pan peta saat ter-zoom |
 
 ## Menjalankan
 
@@ -49,7 +52,7 @@ Vite menyajikan folder `assets/` repo sebagai public dir (`/tiles/...`).
 apps/
   client/                 Vite + TypeScript + PixiJS
     src/
-      game/               Game.ts, Player.ts, RegionRenderer.ts, EdgeArrows.ts, config.ts, tileTextures.ts
+      game/               Game.ts, Player.ts, RegionRenderer.ts, EdgeArrows.ts, PathPreview.ts, config.ts, tileTextures.ts
       ui/                 Hud.ts, WorldMapUI.ts
   server/                 placeholder (Fastify nanti)
 packages/
