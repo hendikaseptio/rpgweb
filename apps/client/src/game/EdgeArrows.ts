@@ -23,7 +23,7 @@ const ARROW_OFFSET: Record<Direction, { x: number; y: number }> = {
 /**
  * Panah navigasi region yang diposisikan di atas tile-tile tepi region.
  * Satu panah per tile tepi, hanya pada sisi yang punya koneksi:
- * region 21 x 21 tile -> 21 panah di kiri, 21 di kanan, 21 di atas, 21 di bawah.
+ * region 96 x 96 tile -> 96 panah di kiri, 96 di kanan, 96 di atas, 96 di bawah.
  */
 export class EdgeArrows {
   readonly layer = new Container();

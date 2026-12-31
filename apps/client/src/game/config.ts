@@ -8,18 +8,15 @@ export type RegionBackgroundKey = "grass" | "grassVerticalPath";
 
 /**
  * Override background per region. Region start (32, 32) memakai gambar
- * grass-path-vertical (jalan vertikal di tengah = hub tile 10,10) untuk uji coba
+ * grass-path-vertical (jalan vertikal di tengah = hub tile 48,48) untuk uji coba
  * apakah jalan di background sudah pas dengan hub/jalan region.
  */
 export const REGION_BACKGROUND_OVERRIDES: Record<string, RegionBackgroundKey> = {
   region_32_32: "grassVerticalPath",
 };
 
-/**
- * Zoom kamera: tile 32 px logis dirender 48 px di layar.
- * Region 21 tile = 672 px logis -> 1008 px di layar, mendekati 1:1 dengan background 1024 px.
- */
-export const CAMERA_ZOOM = 1.5;
+/** Zoom kamera: tile 32 px logis dirender 64 px di layar (tekstur 64 px = 1:1). */
+export const CAMERA_ZOOM = 2;
 
 /** Kecepatan gerak pemain dalam tile per detik. */
 export const PLAYER_SPEED_TILES_PER_SECOND = 5.5;

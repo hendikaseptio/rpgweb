@@ -13,15 +13,9 @@ import { BIOME_CONFIG } from "./BiomeConfiguration";
 import { findPath } from "./pathfinding";
 import { fbm2D, hash01, hashInts, valueNoise2D } from "./rng";
 
-/** Jarak anchor jalan dari sudut region supaya jalan tidak menempel di tepi (skala region 21 tile). */
-const BORDER_MARGIN = 4;
-const HUB_CLEARING_RADIUS = 2;
-
-/**
- * Noise awal disetel untuk region 96 tile; untuk region 21 tile frekuensinya
- * diskalakan supaya variasi rumput/tanah dan kelokan jalan tetap proporsional.
- */
-const NOISE_SCALE = 96 / REGION_WIDTH;
+/** Jarak anchor jalan dari sudut region supaya jalan tidak menempel di tepi. */
+const BORDER_MARGIN = 16;
+const HUB_CLEARING_RADIUS = 3;
 
 /**
  * Posisi Y tempat jalan melintasi border vertikal antara region (borderX, regionY)
@@ -89,8 +83,7 @@ export function generateRegion(world: WorldMapData, region: WorldRegion): Genera
       start: entrance,
       goal: hub,
       // Noise halus membuat jalan berkelok alami, bukan garis lurus.
-      costAt: (x, y) =>
-        1 + 3.5 * valueNoise2D(x * 0.11 * NOISE_SCALE, y * 0.11 * NOISE_SCALE, costSeed),
+      costAt: (x, y) => 1 + 3.5 * valueNoise2D(x * 0.11, y * 0.11, costSeed),
     });
     if (!route) continue;
 
@@ -132,12 +125,7 @@ export function generateRegion(world: WorldMapData, region: WorldRegion): Genera
         threshold -= 0.2;
       }
 
-      const noise = fbm2D(
-        x * 0.085 * NOISE_SCALE + 11.3,
-        y * 0.085 * NOISE_SCALE + 5.7,
-        dirtSeed,
-        3,
-      );
+      const noise = fbm2D(x * 0.085 + 11.3, y * 0.085 + 5.7, dirtSeed, 3);
       tiles[index] = noise > threshold ? TileType.Dirt : TileType.Grass;
     }
   }
