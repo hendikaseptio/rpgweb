@@ -1,9 +1,14 @@
-import { Container, Sprite, type Texture } from "pixi.js";
+import { Container, Sprite, TilingSprite, type Texture } from "pixi.js";
 import { TILE_SIZE, TileType, type GeneratedRegion } from "@darklands/game-core";
 import { BIOME_CONFIG, hashInts } from "@darklands/world-generator";
 import type { TileTextures } from "./tileTextures";
 
-/** Merender tile ground satu region ke layer PixiJS. */
+/**
+ * Merender ground satu region ke layer PixiJS:
+ * - Background gambar grass-region (di-tile 3x3 menutup 3072 px region).
+ * - Tile rumput & tanah transparan (tidak digambar) sehingga background yang terlihat.
+ * - Hanya tile jalan (Path) yang digambar di atas background.
+ */
 export class RegionRenderer {
   readonly groundLayer = new Container();
   private readonly textures: TileTextures;
@@ -17,11 +22,25 @@ export class RegionRenderer {
 
     const biome = BIOME_CONFIG[region.region.biome];
     const tint = biome.tint;
-    const sprites: Sprite[] = [];
+    const width = region.width * TILE_SIZE;
+    const height = region.height * TILE_SIZE;
 
+    const background = new TilingSprite({
+      texture: this.textures.background,
+      width,
+      height,
+    });
+    if (tint !== 0xffffff) background.tint = tint;
+    this.groundLayer.addChild(background);
+
+    // Tile grass & dirt sengaja transparan; hanya path yang perlu overlay.
+    const sprites: Sprite[] = [];
     for (let y = 0; y < region.height; y++) {
       for (let x = 0; x < region.width; x++) {
-        const sprite = new Sprite(this.pickTexture(region, x, y));
+        const tile = region.tiles[y * region.width + x];
+        if (tile !== TileType.Path) continue;
+
+        const sprite = new Sprite(this.pickPathTexture(region, x, y));
         sprite.x = x * TILE_SIZE;
         sprite.y = y * TILE_SIZE;
         sprite.width = TILE_SIZE;
@@ -41,21 +60,9 @@ export class RegionRenderer {
     }
   }
 
-  private pickTexture(region: GeneratedRegion, x: number, y: number): Texture {
-    const tile = region.tiles[y * region.width + x];
-    const variant = hashInts(region.region.seed, x, y, tile);
-
-    if (tile === TileType.Path) {
-      const useCobblestone = this.textures.path.length > 1 && variant % 7 === 0;
-      return this.textures.path[useCobblestone ? 1 : 0];
-    }
-
-    if (tile === TileType.Dirt) {
-      return this.textures.dirt[variant % this.textures.dirt.length];
-    }
-
-    // Rumput: 3 varian utama + sesekali varian dengan sedikit tanah (indeks 3).
-    const roll = variant % 10;
-    return this.textures.grass[roll === 9 ? 3 : roll % 3];
+  private pickPathTexture(region: GeneratedRegion, x: number, y: number): Texture {
+    const variant = hashInts(region.region.seed, x, y, TileType.Path);
+    const useCobblestone = this.textures.path.length > 1 && variant % 7 === 0;
+    return this.textures.path[useCobblestone ? 1 : 0];
   }
 }
