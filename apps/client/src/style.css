@@ -282,3 +282,114 @@ body {
   letter-spacing: 0.6px;
   color: #8d8268;
 }
+
+/* ---------- Settings (testing) ---------- */
+
+.hud-settings-button {
+  position: absolute;
+  right: 16px;
+  bottom: 60px;
+  pointer-events: auto;
+  cursor: pointer;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  color: #eadfbe;
+  background: rgba(24, 28, 19, 0.9);
+  border: 1px solid var(--gold);
+  border-radius: 3px;
+  transition: background 0.12s ease, transform 0.12s ease;
+}
+
+.hud-settings-button:hover {
+  background: rgba(58, 52, 34, 0.95);
+  transform: rotate(25deg);
+}
+
+.hud-settings-panel {
+  position: absolute;
+  right: 16px;
+  bottom: 106px;
+  width: 240px;
+  padding: 10px 12px;
+  pointer-events: auto;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 3px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.hud-settings-title {
+  margin: 2px 0 6px;
+  font-size: 11px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--ink-dim);
+}
+
+.hud-settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.hud-settings-row:last-child {
+  margin-bottom: 2px;
+}
+
+.hud-settings-choice {
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  color: #d8ccb0;
+  background: rgba(35, 40, 29, 0.9);
+  border: 1px solid #5d5239;
+  border-radius: 3px;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.hud-settings-choice:hover {
+  background: rgba(58, 52, 34, 0.95);
+}
+
+.hud-settings-choice.active {
+  color: #f3e8c8;
+  background: rgba(78, 66, 38, 0.95);
+  border-color: var(--gold);
+}
+
+/* ---------- Rain (DOM/CSS, no image) ---------- */
+
+.rain-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.rain-drop {
+  position: absolute;
+  top: -30px;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(to bottom, rgba(180, 205, 235, 0), rgba(180, 205, 235, 0.75));
+  transform: skewX(-12deg);
+  animation-name: rain-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes rain-fall {
+  0% {
+    transform: translate3d(0, -40px, 0) skewX(-12deg);
+  }
+  100% {
+    transform: translate3d(-40px, 110vh, 0) skewX(-12deg);
+  }
+}

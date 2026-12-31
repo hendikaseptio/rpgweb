@@ -13,9 +13,12 @@ import { generateRegion, generateWorldMap, getRegion } from "@darklands/world-ge
 import { Hud } from "../ui/Hud";
 import { WorldMapUI } from "../ui/WorldMapUI";
 import { CAMERA_LERP, CAMERA_ZOOM, START_REGION, WORLD_SEED } from "./config";
+import { DayNightCycle } from "./DayNightCycle";
 import { EdgeArrows } from "./EdgeArrows";
 import { PathPreview } from "./PathPreview";
 import { Player } from "./Player";
+import { RainEffect } from "./RainEffect";
+import { RegionObjectsRenderer } from "./RegionObjectsRenderer";
 import { RegionRenderer } from "./RegionRenderer";
 import { loadTileTextures } from "./tileTextures";
 
@@ -53,11 +56,15 @@ export class Game {
   private renderer!: RegionRenderer;
   private edgeArrows!: EdgeArrows;
   private pathPreview!: PathPreview;
+  private objectsRenderer!: RegionObjectsRenderer;
   private worldLayer!: Container;
   private ysortLayer!: Container;
   private player!: Player;
   private hud!: Hud;
   private mapUI!: WorldMapUI;
+  private dayNight!: DayNightCycle;
+  private rain!: RainEffect;
+  private debugTickCount = 0;
 
   private currentRegion!: WorldRegion;
   private generated!: GeneratedRegion;
@@ -83,10 +90,11 @@ export class Game {
     this.renderer = new RegionRenderer(tileTextures);
     this.edgeArrows = new EdgeArrows();
     this.pathPreview = new PathPreview();
-    this.ysortLayer = new Container();
+    this.objectsRenderer = new RegionObjectsRenderer();
+    this.ysortLayer = this.objectsRenderer.layer;
     this.ysortLayer.sortableChildren = true;
     this.worldLayer = new Container();
-    // Urutan layer: ground -> panah tile tepi -> preview path -> pemain/entity (y-sorted).
+    // Urutan layer: ground -> panah tile tepi -> preview path -> entity/object (y-sorted).
     this.worldLayer.addChild(
       this.renderer.groundLayer,
       this.edgeArrows.layer,
@@ -96,9 +104,19 @@ export class Game {
     this.app.stage.addChild(this.worldLayer);
 
     this.mapUI = new WorldMapUI(this.container);
+
+    // Siklus siang/malam: filter warna pada worldLayer (HUD/World Map DOM tidak terpengaruh).
+    this.dayNight = new DayNightCycle();
+    this.worldLayer.filters = [this.dayNight.filter];
+
+    // Efek cuaca (testing): hujan DOM/CSS tanpa gambar.
+    this.rain = new RainEffect(this.container);
+
     this.hud = new Hud(this.container, {
       onToggleMap: () => this.toggleMap(),
-    });
+      onTimeChange: (mode) => this.dayNight.setMode(mode),
+      onWeatherChange: (mode) => this.rain.setMode(mode),
+    }, { timeMode: this.dayNight.mode, weatherMode: this.rain.mode });
 
     this.bindInput();
     this.enterRegion(START_REGION.x, START_REGION.y, null);
@@ -125,7 +143,17 @@ export class Game {
           entrances: this.generated.entrances,
           pathPreviewPoints: this.pathPreviewPoints,
           mapView: this.mapUI.viewState,
+          dayNight: {
+            progress: this.dayNight.progress,
+            phase: this.dayNight.phase,
+            elapsed: this.dayNight.elapsedSeconds,
+            mode: this.dayNight.mode,
+          },
+          weather: { mode: this.rain.mode },
+          objectCount: this.generated.objects.length,
+          tickCount: this.debugTickCount,
         }),
+        dayNight: this.dayNight,
       };
     }
   }
@@ -271,7 +299,10 @@ export class Game {
       return;
     }
 
-    // Untuk saat ini semua tile walkable (obstacle/vegetation collision menyusul).
+    // Cek collision object (pohon/batu).
+    const blocked = this.generated.blocked[next.y * this.generated.width + next.x] === 1;
+    if (blocked) return;
+
     this.clearPathPreview();
     this.player.setPath([next]);
   }
@@ -286,12 +317,13 @@ export class Game {
     const start = this.player.destinationTile;
     if (start.x === target.x && start.y === target.y) return [];
 
-    const { width, height } = this.generated;
+    const { width, height, blocked } = this.generated;
     const size = width * height;
     const startIndex = start.y * width + start.x;
     const targetIndex = target.y * width + target.x;
+    if (blocked[targetIndex] === 1) return [];
     const walkable = (x: number, y: number): boolean =>
-      x >= 0 && y >= 0 && x < width && y < height;
+      x >= 0 && y >= 0 && x < width && y < height && blocked[y * width + x] === 0;
 
     const gScore = new Float64Array(size).fill(Infinity);
     const fScore = new Float64Array(size).fill(Infinity);
@@ -406,6 +438,7 @@ export class Game {
     this.generated = generated;
     this.renderer.render(generated);
     this.edgeArrows.render(generated);
+    this.objectsRenderer.render(generated.objects);
     this.clearPathPreview();
 
     // Fog of war: hanya region yang benar-benar dikunjungi yang tercatat.
@@ -423,6 +456,7 @@ export class Game {
     this.camX = this.player.pixelX;
     this.camY = this.player.pixelY;
     this.applyCamera();
+    this.objectsRenderer.updateTransparency(this.player.pixelX, this.player.pixelY);
 
     this.hud.updateRegion(region, this.visited.size);
     if (this.mapUI.isOpen) {
@@ -474,6 +508,8 @@ export class Game {
   // ---------------------------------------------------------------- loop
 
   private update(dt: number): void {
+    this.debugTickCount++;
+    this.dayNight.update(dt);
     if (this.mapUI.isOpen) return;
     this.player.update(dt);
 
@@ -492,6 +528,7 @@ export class Game {
     this.camX += (targetX - this.camX) * smoothing;
     this.camY += (targetY - this.camY) * smoothing;
     this.applyCamera();
+    this.objectsRenderer.updateTransparency(this.player.pixelX, this.player.pixelY);
   }
 
   private applyCamera(): void {

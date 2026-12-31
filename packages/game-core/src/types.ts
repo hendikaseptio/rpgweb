@@ -67,6 +67,15 @@ export const TileType = {
 
 export type TileType = (typeof TileType)[keyof typeof TileType];
 
+export type RegionObjectType = "tree" | "rock";
+
+export interface RegionObject {
+  type: RegionObjectType;
+  /** Tile anchor (tile kaki/collision). */
+  x: number;
+  y: number;
+}
+
 export interface GeneratedRegion {
   region: WorldRegion;
   width: number;
@@ -74,4 +83,8 @@ export interface GeneratedRegion {
   hub: TilePoint;
   /** Tile di tepi region tempat jalan melintas, atau null bila tidak ada koneksi. */
   entrances: Record<Direction, TilePoint | null>;
+  /** Objek statis region (pohon/batu). */
+  objects: RegionObject[];
+  /** Lookup collision untuk tile yang diblokir objek (index = y * width + x). */
+  blocked: Uint8Array;
 }

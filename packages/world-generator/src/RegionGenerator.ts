@@ -8,6 +8,7 @@ import {
   type WorldMapData,
   type WorldRegion,
 } from "@darklands/game-core";
+import { buildBlockedGrid, generateRegionObjects } from "./RegionObjectGenerator";
 
 /**
  * Tile di tepi region tempat jalan keluar/masuk untuk arah tertentu.
@@ -54,5 +55,16 @@ export function generateRegion(_world: WorldMapData, region: WorldRegion): Gener
     entrances[direction] = entranceTile(region, direction);
   }
 
-  return { region, width, height, hub, entrances };
+  const generated: GeneratedRegion = {
+    region,
+    width,
+    height,
+    hub,
+    entrances,
+    objects: [],
+    blocked: new Uint8Array(width * height),
+  };
+  generated.objects = generateRegionObjects(generated);
+  generated.blocked = buildBlockedGrid(width, height, generated.objects);
+  return generated;
 }
