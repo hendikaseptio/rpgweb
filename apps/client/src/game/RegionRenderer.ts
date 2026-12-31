@@ -1,4 +1,4 @@
-import { Container, Sprite, TilingSprite, type Texture } from "pixi.js";
+import { Container, Sprite, type Texture } from "pixi.js";
 import { TILE_SIZE, TileType, type GeneratedRegion } from "@darklands/game-core";
 import { BIOME_CONFIG, hashInts } from "@darklands/world-generator";
 import { REGION_BACKGROUND_OVERRIDES, type RegionBackgroundKey } from "./config";
@@ -6,8 +6,8 @@ import type { TileTextures } from "./tileTextures";
 
 /**
  * Merender ground satu region ke layer PixiJS:
- * - Background gambar region (grass.jpeg di-tile 3x3, atau grass-path-vertical.jpeg
- *   yang direntangkan satu gambar agar jalan vertikalnya lewat tengah/hub).
+ * - Background gambar region (1024 px di-fit penuh ke region 672 px; untuk region uji coba
+ *   dipakai grass-path-vertical.jpeg agar jalan vertikalnya lewat tengah/hub).
  * - Tile rumput & tanah transparan (tidak digambar) sehingga background yang terlihat.
  * - Hanya tile jalan (Path) yang digambar di atas background.
  */
@@ -29,22 +29,12 @@ export class RegionRenderer {
     const backgroundKey: RegionBackgroundKey =
       REGION_BACKGROUND_OVERRIDES[region.region.id] ?? "grass";
 
-    let background: Sprite | TilingSprite;
-    if (backgroundKey === "grassVerticalPath") {
-      // Satu gambar 1024 px direntangkan ke 3072 px: jalan vertikal di tengah gambar
-      // jatuh tepat di x = 1536 (tile 48 = hub), dari tepi utara ke tepi selatan.
-      const sprite = new Sprite(this.textures.backgrounds.grassVerticalPath);
-      sprite.width = width;
-      sprite.height = height;
-      background = sprite;
-    } else {
-      // Gambar grass 1024 px di-tile 3x3 menutup region 3072 px.
-      background = new TilingSprite({
-        texture: this.textures.backgrounds.grass,
-        width,
-        height,
-      });
-    }
+    // Background 1024 px di-fit ke region 672 px (downscale): di layar zoom 1.5
+    // tampil ~1008 px, jadi praktis 1:1 dan tajam. Jalan vertikal di tengah gambar
+    // jatuh tepat di x = 336 px (tile 10,5 = hub).
+    const background = new Sprite(this.textures.backgrounds[backgroundKey]);
+    background.width = width;
+    background.height = height;
     if (tint !== 0xffffff) background.tint = tint;
     this.groundLayer.addChild(background);
 
