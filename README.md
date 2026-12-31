@@ -1,25 +1,74 @@
 # Project Darklands
 
-Browser-based Dark Fantasy RPG (inspirasi Stoneshard, tapi identitas, cerita, dan sistem kita sendiri).
+Browser-based Dark Fantasy RPG (inspirasi Stoneshard, tapi identitas, cerita, dan sistem sendiri).
 
-## Struktur Proyek
+## Status: Prototype Dunia Prosedural
 
-Ini monorepo dengan workspaces:
+Yang sudah berjalan:
 
-- `apps/client` - Vite + TypeScript + PixiJS (client game)
-- `apps/server` - placeholder (Fastify nanti)
-- `packages/` - game-core, renderer, animation, collision, world-generator, asset-manager, entities, gameplay
-- `tools/` - asset-pipeline, world-editor
-- `assets/` - asset skeleton
-- `docs/` - dokumentasi
+- **Dunia procedural seed-based**: 64 x 64 region, tiap region 96 x 96 tile (32 px logis), biome Grassland, Forest, Swamp, Mountain, Graveyard, Ruins, dan City (kota utama di tengah dunia). Biome dipilih dari field noise halus supaya batas antar biome menyambung alami.
+- **Isi region**: jalan (path) dari tiap koneksi region menuju hub di tengah region (A* dengan noise cost), tanah (dirt) dari noise + area sekitar jalan + clearing hub, sisanya rumput (grass).
+- **Jalan menyambung antar region**: posisi lintasan jalan di border dihitung dari hash border yang sama untuk kedua region, jadi jalan keluar satu region menyambung dengan jalan masuk region sebelahnya.
+- **Navigasi region**: panah muncul di tepi layar hanya untuk koneksi yang tersedia; bisa juga dengan tombol arrow saat berada di tile paling tepi. Pemain spawn di entrance seberang, satu tile ke dalam.
+- **World Map (tombol M)**: grid 64 x 64 region, warna biome, fog of war (Visited / Discovered / Unknown), posisi pemain, legend. World Map bukan teleport.
+- **Karakter sederhana**: klik tile untuk berjalan (BFS), tombol arrow untuk langkah satu tile, kamera mengikuti pemain.
+- **Asset**: tile ground diambil dari `assets/vegetation/grass/grass.png` lewat asset pipeline (`tools/asset-pipeline/extract_terrain_tiles.py`) menjadi `assets/tiles/`.
 
-## Keputusan desain penting
+Belum termasuk: vegetation obstacle (pohon/semak), POI, combat, inventory, persistence, multiplayer.
 
-- Pergerakan tile-based: klik di tile untuk menunjuk target gerakan, tombol (arrow) untuk langkah satu tile.
-- Combat: turn-based tactical (nanti).
-- Dunia: procedural + persistent (nanti).
+## Kontrol
+
+| Input | Aksi |
+| --- | --- |
+| Klik tile | Berjalan ke tile tujuan |
+| Arrow keys | Langkah 1 tile (di tepi region dengan koneksi = masuk region sebelah) |
+| M / tombol WORLD MAP | Buka / tutup World Map |
+| Esc | Tutup World Map |
+| Klik panah di tepi layar | Pindah region |
 
 ## Menjalankan
 
+```bash
 npm install
-npm run dev
+npm run dev        # http://localhost:5173
+npm run build      # typecheck + build client ke apps/client/dist
+```
+
+## Asset pipeline
+
+```bash
+python3 tools/asset-pipeline/extract_terrain_tiles.py
+```
+
+Sumber: `assets/vegetation/grass/grass.png` -> output `assets/tiles/{grass,dirt,path}/*.png` (64 x 64).
+Vite menyajikan folder `assets/` repo sebagai public dir (`/tiles/...`).
+
+## Struktur
+
+```
+apps/
+  client/                 Vite + TypeScript + PixiJS
+    src/
+      game/               Game.ts, Player.ts, RegionRenderer.ts, config.ts, tileTextures.ts
+      ui/                 Hud.ts, WorldMapUI.ts
+  server/                 placeholder (Fastify nanti)
+packages/
+  game-core/              tipe + konstanta dunia (64x64 region, 96x96 tile, 32 px)
+  world-generator/        rng, biome, WorldMapGenerator, RegionGenerator, pathfinding (A*)
+  renderer/ animation/ collision/ asset-manager/ entities/ gameplay/   (masih kosong)
+tools/
+  asset-pipeline/         extract_terrain_tiles.py
+  world-editor/           placeholder
+assets/
+  vegetation/grass/       grass.png (sumber tile)
+  tiles/                  grass/, dirt/, path/ (hasil pipeline)
+docs/
+```
+
+Semua sistem gameplay dipisah dari rendering: `@darklands/world-generator` tidak tahu apa-apa soal PixiJS.
+
+## Dokumen konsep
+
+- `konsep-game.md` - konsep game utama
+- `Konsep Combat System.md` - sistem combat turn-based tactical
+- `konsep-dunia.md` - world generation & region navigation

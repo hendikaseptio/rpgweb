@@ -2,5 +2,7 @@
   "name": "@darklands/game-core",
   "private": true,
   "version": "0.1.0",
-  "main": "src/index.ts"
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts"
 }

@@ -1,7 +1,10 @@
+import { Game } from "./game/Game";
+
 export class App {
   constructor(private readonly container: HTMLElement) {}
-  mount(): void {
-    // Vertical slice will mount a PixiJS stage here.
-    this.container.textContent = "Project Darklands";
+
+  async mount(): Promise<void> {
+    const game = new Game(this.container);
+    await game.start();
   }
 }

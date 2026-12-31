@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "dev": "npm run dev -w @darklands/client",
-    "build": "npm run build -w @darklands/client"
+    "build": "npm run build -w @darklands/client",
+    "extract:tiles": "python3 tools/asset-pipeline/extract_terrain_tiles.py"
   }
 }

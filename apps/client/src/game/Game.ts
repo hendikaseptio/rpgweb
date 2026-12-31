@@ -1,0 +1,322 @@
+import { Application, Container } from "pixi.js";
+import {
+  DIRECTIONS,
+  DIRECTION_VECTORS,
+  OPPOSITE_DIRECTION,
+  TILE_SIZE,
+  type Direction,
+  type GeneratedRegion,
+  type TilePoint,
+  type WorldMapData,
+  type WorldRegion,
+} from "@darklands/game-core";
+import { generateRegion, generateWorldMap, getRegion } from "@darklands/world-generator";
+import { Hud } from "../ui/Hud";
+import { WorldMapUI } from "../ui/WorldMapUI";
+import { CAMERA_LERP, CAMERA_ZOOM, START_REGION, WORLD_SEED } from "./config";
+import { Player } from "./Player";
+import { RegionRenderer } from "./RegionRenderer";
+import { loadTileTextures } from "./tileTextures";
+
+const KEY_TO_DIRECTION: Record<string, Direction> = {
+  arrowup: "north",
+  arrowdown: "south",
+  arrowleft: "west",
+  arrowright: "east",
+};
+
+const NEIGHBOR_DELTAS = [
+  { x: 0, y: -1 },
+  { x: 1, y: 0 },
+  { x: 0, y: 1 },
+  { x: -1, y: 0 },
+];
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+/** Orkestrator utama: memuat asset, mengelola region aktif, pemain, kamera, dan input. */
+export class Game {
+  private readonly app = new Application();
+  private readonly world: WorldMapData;
+  private readonly regionCache = new Map<string, GeneratedRegion>();
+  private readonly visited = new Set<string>();
+  private readonly discovered = new Set<string>();
+
+  private renderer!: RegionRenderer;
+  private worldLayer!: Container;
+  private ysortLayer!: Container;
+  private player!: Player;
+  private hud!: Hud;
+  private mapUI!: WorldMapUI;
+
+  private currentRegion!: WorldRegion;
+  private generated!: GeneratedRegion;
+  private camX = 0;
+  private camY = 0;
+
+  constructor(private readonly container: HTMLElement) {
+    this.world = generateWorldMap(WORLD_SEED);
+  }
+
+  async start(): Promise<void> {
+    const tileTextures = await loadTileTextures();
+
+    await this.app.init({
+      background: 0x0b0e0a,
+      resizeTo: window,
+      antialias: false,
+      autoDensity: true,
+      resolution: window.devicePixelRatio || 1,
+    });
+    this.container.appendChild(this.app.canvas);
+
+    this.renderer = new RegionRenderer(tileTextures);
+    this.ysortLayer = new Container();
+    this.ysortLayer.sortableChildren = true;
+    this.worldLayer = new Container();
+    this.worldLayer.addChild(this.renderer.groundLayer, this.ysortLayer);
+    this.app.stage.addChild(this.worldLayer);
+
+    this.mapUI = new WorldMapUI(this.container);
+    this.hud = new Hud(this.container, {
+      onTravel: (direction) => this.travel(direction),
+      onToggleMap: () => this.toggleMap(),
+    });
+
+    this.bindInput();
+    this.enterRegion(START_REGION.x, START_REGION.y, null);
+    this.app.ticker.add((ticker) => this.update(ticker.deltaMS / 1000));
+
+    if (import.meta.env.DEV) {
+      (window as unknown as Record<string, unknown>).__darklands = {
+        state: () => ({
+          region: { x: this.currentRegion.x, y: this.currentRegion.y, biome: this.currentRegion.biome },
+          playerTile: { ...this.player.tile },
+          destination: this.player.destinationTile,
+          visited: [...this.visited],
+          discovered: [...this.discovered],
+          mapOpen: this.mapUI.isOpen,
+          screen: { w: this.app.screen.width, h: this.app.screen.height },
+          layer: { x: this.worldLayer.x, y: this.worldLayer.y, scale: this.worldLayer.scale.x },
+          camera: { x: this.camX, y: this.camY },
+          playerPixel: { x: this.player.pixelX, y: this.player.pixelY },
+        }),
+      };
+    }
+  }
+
+  // ---------------------------------------------------------------- input
+
+  private bindInput(): void {
+    window.addEventListener("keydown", (event) => {
+      if (event.repeat) return;
+      const key = event.key.toLowerCase();
+
+      if (key === "m") {
+        event.preventDefault();
+        this.toggleMap();
+        return;
+      }
+      if (key === "escape") {
+        if (this.mapUI.isOpen) this.mapUI.close();
+        return;
+      }
+      if (this.mapUI.isOpen) return;
+
+      const direction = KEY_TO_DIRECTION[key];
+      if (direction) {
+        event.preventDefault();
+        this.stepPlayer(direction);
+      }
+    });
+
+    const canvas = this.app.canvas as HTMLCanvasElement;
+    canvas.addEventListener("pointerdown", (event) => {
+      if (this.mapUI.isOpen || event.button !== 0) return;
+      const tile = this.screenToTile(event.offsetX, event.offsetY);
+      if (!tile) return;
+      const path = this.findPathTo(tile);
+      if (path.length > 0) this.player.setPath(path);
+    });
+  }
+
+  private screenToTile(screenX: number, screenY: number): TilePoint | null {
+    const worldX = (screenX - this.worldLayer.x) / this.worldLayer.scale.x;
+    const worldY = (screenY - this.worldLayer.y) / this.worldLayer.scale.y;
+    const x = Math.floor(worldX / TILE_SIZE);
+    const y = Math.floor(worldY / TILE_SIZE);
+    if (x < 0 || y < 0 || x >= this.generated.width || y >= this.generated.height) return null;
+    return { x, y };
+  }
+
+  /** Tombol panah: satu langkah tile; bila sudah di tepi region, langsung transisi region. */
+  private stepPlayer(direction: Direction): void {
+    const delta = DIRECTION_VECTORS[direction];
+    const base = this.player.destinationTile;
+    const next = { x: base.x + delta.x, y: base.y + delta.y };
+
+    if (
+      next.x < 0 ||
+      next.y < 0 ||
+      next.x >= this.generated.width ||
+      next.y >= this.generated.height
+    ) {
+      this.travel(direction);
+      return;
+    }
+
+    // Untuk saat ini semua tile walkable (obstacle/vegetation collision menyusul).
+    this.player.setPath([next]);
+  }
+
+  /** Klik tile: cari jalur terpendek (BFS 4 arah) lalu masukkan ke antrean gerak pemain. */
+  private findPathTo(target: TilePoint): TilePoint[] {
+    const start = this.player.destinationTile;
+    if (start.x === target.x && start.y === target.y) return [];
+
+    const { width, height } = this.generated;
+    const startIndex = start.y * width + start.x;
+    const targetIndex = target.y * width + target.x;
+    const prev = new Int32Array(width * height).fill(-1);
+    prev[startIndex] = startIndex;
+
+    const queue: number[] = [startIndex];
+    for (let head = 0; head < queue.length; head++) {
+      const current = queue[head];
+      if (current === targetIndex) break;
+
+      const cx = current % width;
+      const cy = (current / width) | 0;
+      for (const delta of NEIGHBOR_DELTAS) {
+        const nx = cx + delta.x;
+        const ny = cy + delta.y;
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const ni = ny * width + nx;
+        if (prev[ni] !== -1) continue;
+        prev[ni] = current;
+        queue.push(ni);
+      }
+    }
+
+    if (prev[targetIndex] === -1) return [];
+
+    const path: TilePoint[] = [];
+    let current = targetIndex;
+    while (current !== startIndex) {
+      path.push({ x: current % width, y: (current / width) | 0 });
+      current = prev[current];
+    }
+    return path.reverse();
+  }
+
+  // ---------------------------------------------------------------- region
+
+  private enterRegion(x: number, y: number, travelDirection: Direction | null): void {
+    const region = getRegion(this.world, x, y);
+    if (!region) return;
+
+    this.currentRegion = region;
+    let generated = this.regionCache.get(region.id);
+    if (!generated) {
+      generated = generateRegion(this.world, region);
+      this.regionCache.set(region.id, generated);
+    }
+    this.generated = generated;
+    this.renderer.render(generated);
+
+    // Fog of war: region dikunjungi + tetangga langsung menjadi discovered.
+    this.visited.add(region.id);
+    this.discovered.add(region.id);
+    for (const direction of DIRECTIONS) {
+      const neighbor = this.neighborOf(region, direction);
+      if (neighbor) this.discovered.add(neighbor.id);
+    }
+
+    const spawn = this.resolveSpawn(generated, travelDirection);
+    if (!this.player) {
+      this.player = new Player(spawn);
+      this.ysortLayer.addChild(this.player.view);
+    } else {
+      this.player.teleport(spawn);
+    }
+
+    this.camX = this.player.pixelX;
+    this.camY = this.player.pixelY;
+    this.applyCamera();
+
+    this.hud.updateRegion(region, this.world, this.visited.size, this.discovered.size);
+    if (this.mapUI.isOpen) {
+      this.mapUI.render(this.world, { visited: this.visited, discovered: this.discovered }, region);
+    }
+  }
+
+  /** Menentukan tile spawn: hub untuk region awal, atau satu tile ke dalam dari entrance. */
+  private resolveSpawn(generated: GeneratedRegion, travelDirection: Direction | null): TilePoint {
+    if (!travelDirection) return { ...generated.hub };
+
+    const entrySide = OPPOSITE_DIRECTION[travelDirection];
+    const entrance = generated.entrances[entrySide];
+    if (!entrance) return { ...generated.hub };
+
+    const inland = DIRECTION_VECTORS[travelDirection];
+    return {
+      x: clamp(entrance.x + inland.x, 0, generated.width - 1),
+      y: clamp(entrance.y + inland.y, 0, generated.height - 1),
+    };
+  }
+
+  private neighborOf(region: WorldRegion, direction: Direction): WorldRegion | null {
+    if (!region.connections[direction]) return null;
+    const delta = DIRECTION_VECTORS[direction];
+    return getRegion(this.world, region.x + delta.x, region.y + delta.y);
+  }
+
+  private travel(direction: Direction): void {
+    if (this.mapUI.isOpen) return;
+    const neighbor = this.neighborOf(this.currentRegion, direction);
+    if (!neighbor) return;
+    this.enterRegion(neighbor.x, neighbor.y, direction);
+  }
+
+  private toggleMap(): void {
+    if (this.mapUI.isOpen) {
+      this.mapUI.close();
+    } else {
+      this.mapUI.open(this.world, { visited: this.visited, discovered: this.discovered }, this.currentRegion);
+    }
+  }
+
+  // ---------------------------------------------------------------- loop
+
+  private update(dt: number): void {
+    if (this.mapUI.isOpen) return;
+    this.player.update(dt);
+
+    const zoom = CAMERA_ZOOM;
+    const mapWidth = this.generated.width * TILE_SIZE;
+    const mapHeight = this.generated.height * TILE_SIZE;
+    const viewWidth = this.app.screen.width / zoom;
+    const viewHeight = this.app.screen.height / zoom;
+
+    let targetX = this.player.pixelX;
+    let targetY = this.player.pixelY;
+    targetX = mapWidth > viewWidth ? clamp(targetX, viewWidth / 2, mapWidth - viewWidth / 2) : mapWidth / 2;
+    targetY = mapHeight > viewHeight ? clamp(targetY, viewHeight / 2, mapHeight - viewHeight / 2) : mapHeight / 2;
+
+    const smoothing = 1 - Math.exp(-CAMERA_LERP * dt);
+    this.camX += (targetX - this.camX) * smoothing;
+    this.camY += (targetY - this.camY) * smoothing;
+    this.applyCamera();
+  }
+
+  private applyCamera(): void {
+    const zoom = CAMERA_ZOOM;
+    this.worldLayer.scale.set(zoom);
+    this.worldLayer.position.set(
+      Math.round(this.app.screen.width / 2 - this.camX * zoom),
+      Math.round(this.app.screen.height / 2 - this.camY * zoom),
+    );
+  }
+}

@@ -2,5 +2,8 @@
   "name": "@darklands/asset-pipeline",
   "private": true,
   "version": "0.1.0",
-  "main": "src/index.ts"
+  "main": "src/index.ts",
+  "scripts": {
+    "extract:tiles": "python3 extract_terrain_tiles.py"
+  }
 }
