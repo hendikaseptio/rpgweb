@@ -8,12 +8,12 @@ Yang sudah berjalan:
 
 - **Dunia procedural seed-based**: 64 x 64 region, tiap region 96 x 96 tile (32 px logis), biome Grassland, Forest, Swamp, Mountain, Graveyard, Ruins, dan City (kota utama di tengah dunia). Biome dipilih dari field noise halus supaya batas antar biome menyambung alami.
 - **Isi region**: jalan (path) dari tiap koneksi region menuju hub di tengah region (A* dengan noise cost), tanah (dirt) dari noise + area sekitar jalan + clearing hub, sisanya rumput (grass).
-- **Background region**: ground memakai gambar `assets/vegetation/grass/grass-region.jpeg` (1024 x 1024, di-tile 3 x 3 menutup region 3072 px) dengan tint biome. Tile rumput & tanah transparan (tidak dirender) sehingga background yang terlihat; hanya tile jalan (path) yang digambar di atasnya.
+- **Background region**: ground memakai gambar `assets/vegetation/grass/grass.jpeg` (1024 x 1024, di-tile 3 x 3 menutup region 3072 px) dengan tint biome. Khusus region uji coba `region_32_32` (region start pemain) dipakai `grass-path-vertical.jpeg` yang direntangkan satu gambar ke 3072 px sehingga jalan vertikal di tengah gambar jatuh di hub (48,48). Tile rumput & tanah transparan (tidak dirender) sehingga background yang terlihat; hanya tile jalan (path) yang digambar di atasnya.
 - **Jalan menyambung antar region**: posisi lintasan jalan di border dihitung dari hash border yang sama untuk kedua region, jadi jalan keluar satu region menyambung dengan jalan masuk region sebelahnya.
 - **Navigasi region**: panah navigasi ditempatkan di atas tile-tile tepi region (satu panah per tile tepi, hanya pada sisi yang punya koneksi — region 96 x 96 tile berarti 96 panah di tiap sisi yang terhubung). Klik tile tepi yang berpanah untuk pindah region; tombol arrow saat berada di tile paling tepi juga bisa. Pemain spawn di entrance seberang, satu tile ke dalam.
 - **World Map (tombol M)**: modal full-screen dengan tombol × untuk menutup. Tiap region punya thumbnail mini (16 x 16 px, dirender dari data tile region: rumput/tanah/jalan + tint biome). Peta dibuka dengan zoom awal 400% terpusat pada posisi pemain, bisa di-zoom in/out (mouse wheel atau tombol + / −), di-pan dengan drag saat ter-zoom, dan tombol Center untuk fokus kembali ke pemain. Fog of war: hanya region yang pernah dilalui pemain yang tampil; region lain (termasuk tetangga yang belum dikunjungi) tetap hitam/Unknown. Hover untuk info region, plus marker posisi pemain. World Map bukan teleport.
 - **Karakter sederhana**: klik tile untuk berjalan dengan A* 8 arah (termasuk diagonal, tidak selalu menyiku, dengan jarak octile supaya jalur efisien), tombol arrow untuk langkah satu tile, kamera mengikuti pemain. Saat hover tile, muncul titik-titik preview jalur yang akan dilalui pemain (penanda lebih besar di tile tujuan); di atas tile panah tepi preview disembunyikan karena klik = pindah region.
-- **Asset**: background region dari `assets/vegetation/grass/grass-region.jpeg`; tile ground diambil dari `assets/vegetation/grass/grass.png` lewat asset pipeline (`tools/asset-pipeline/extract_terrain_tiles.py`) menjadi `assets/tiles/` (dipakai untuk tile path, dan siap dipakai lagi untuk grass/dirt/vegetation).
+- **Asset**: background region dari `assets/vegetation/grass/` (`grass.jpeg`, `grass-path-vertical.jpeg`, `stepee.jpeg`); tile ground awalnya diambil lewat asset pipeline (`tools/asset-pipeline/extract_terrain_tiles.py`) menjadi `assets/tiles/` (sekarang dipakai untuk tile path).
 
 Belum termasuk: vegetation obstacle (pohon/semak), POI, combat, inventory, persistence, multiplayer.
 
@@ -64,7 +64,7 @@ tools/
   asset-pipeline/         extract_terrain_tiles.py
   world-editor/           placeholder
 assets/
-  vegetation/grass/       grass.png (sumber tile), grass-region.jpeg (background region)
+  vegetation/grass/       grass.jpeg, grass-path-vertical.jpeg, stepee.jpeg (background region)
   tiles/                  grass/, dirt/, path/ (hasil pipeline)
 docs/
 ```

@@ -1,11 +1,13 @@
 import { Container, Sprite, TilingSprite, type Texture } from "pixi.js";
 import { TILE_SIZE, TileType, type GeneratedRegion } from "@darklands/game-core";
 import { BIOME_CONFIG, hashInts } from "@darklands/world-generator";
+import { REGION_BACKGROUND_OVERRIDES, type RegionBackgroundKey } from "./config";
 import type { TileTextures } from "./tileTextures";
 
 /**
  * Merender ground satu region ke layer PixiJS:
- * - Background gambar grass-region (di-tile 3x3 menutup 3072 px region).
+ * - Background gambar region (grass.jpeg di-tile 3x3, atau grass-path-vertical.jpeg
+ *   yang direntangkan satu gambar agar jalan vertikalnya lewat tengah/hub).
  * - Tile rumput & tanah transparan (tidak digambar) sehingga background yang terlihat.
  * - Hanya tile jalan (Path) yang digambar di atas background.
  */
@@ -24,12 +26,25 @@ export class RegionRenderer {
     const tint = biome.tint;
     const width = region.width * TILE_SIZE;
     const height = region.height * TILE_SIZE;
+    const backgroundKey: RegionBackgroundKey =
+      REGION_BACKGROUND_OVERRIDES[region.region.id] ?? "grass";
 
-    const background = new TilingSprite({
-      texture: this.textures.background,
-      width,
-      height,
-    });
+    let background: Sprite | TilingSprite;
+    if (backgroundKey === "grassVerticalPath") {
+      // Satu gambar 1024 px direntangkan ke 3072 px: jalan vertikal di tengah gambar
+      // jatuh tepat di x = 1536 (tile 48 = hub), dari tepi utara ke tepi selatan.
+      const sprite = new Sprite(this.textures.backgrounds.grassVerticalPath);
+      sprite.width = width;
+      sprite.height = height;
+      background = sprite;
+    } else {
+      // Gambar grass 1024 px di-tile 3x3 menutup region 3072 px.
+      background = new TilingSprite({
+        texture: this.textures.backgrounds.grass,
+        width,
+        height,
+      });
+    }
     if (tint !== 0xffffff) background.tint = tint;
     this.groundLayer.addChild(background);
 
