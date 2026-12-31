@@ -10,8 +10,6 @@ export type RegionBackgroundKey = "grass" | "grassVerticalPath";
  * Override background per region. Region start (32, 32) memakai gambar
  * grass-path-vertical (jalan vertikal di tengah = hub tile 48,48) untuk uji coba
  * apakah jalan di background sudah pas dengan hub/jalan region.
- * Kedua background memakai aset 3072 x 3072 px (grass-3072.jpeg dan
- * grass-path-vertical-3072.jpeg) yang di-fit 1:1 ke region 96 x 96 tile.
  */
 export const REGION_BACKGROUND_OVERRIDES: Record<string, RegionBackgroundKey> = {
   region_32_32: "grassVerticalPath",

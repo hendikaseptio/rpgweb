@@ -1,4 +1,4 @@
-import { Container, Sprite, type Texture } from "pixi.js";
+import { Container, Sprite, TilingSprite, type Texture } from "pixi.js";
 import { TILE_SIZE, TileType, type GeneratedRegion } from "@darklands/game-core";
 import { BIOME_CONFIG, hashInts } from "@darklands/world-generator";
 import { REGION_BACKGROUND_OVERRIDES, type RegionBackgroundKey } from "./config";
@@ -6,8 +6,8 @@ import type { TileTextures } from "./tileTextures";
 
 /**
  * Merender ground satu region ke layer PixiJS:
- * - Background gambar region 3072 x 3072 px di-fit 1:1 ke region 96 x 96 tile
- *   (3072 x 3072 px logis), jadi tidak di-upscale dan tampil tajam.
+ * - Background gambar region (grass.jpeg di-tile 3x3, atau grass-path-vertical.jpeg
+ *   yang direntangkan satu gambar agar jalan vertikalnya lewat tengah/hub).
  * - Tile rumput & tanah transparan (tidak digambar) sehingga background yang terlihat.
  * - Hanya tile jalan (Path) yang digambar di atas background.
  */
@@ -29,10 +29,22 @@ export class RegionRenderer {
     const backgroundKey: RegionBackgroundKey =
       REGION_BACKGROUND_OVERRIDES[region.region.id] ?? "grass";
 
-    // Gambar 3072 px menutup region 3072 px logis: 1:1 tanpa tiling.
-    const background = new Sprite(this.textures.backgrounds[backgroundKey]);
-    background.width = width;
-    background.height = height;
+    let background: Sprite | TilingSprite;
+    if (backgroundKey === "grassVerticalPath") {
+      // Satu gambar 1024 px direntangkan ke 3072 px: jalan vertikal di tengah gambar
+      // jatuh tepat di x = 1536 (tile 48 = hub), dari tepi utara ke tepi selatan.
+      const sprite = new Sprite(this.textures.backgrounds.grassVerticalPath);
+      sprite.width = width;
+      sprite.height = height;
+      background = sprite;
+    } else {
+      // Gambar grass 1024 px di-tile 3x3 menutup region 3072 px.
+      background = new TilingSprite({
+        texture: this.textures.backgrounds.grass,
+        width,
+        height,
+      });
+    }
     if (tint !== 0xffffff) background.tint = tint;
     this.groundLayer.addChild(background);
 

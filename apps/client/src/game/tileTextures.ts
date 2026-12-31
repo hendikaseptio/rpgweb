@@ -2,7 +2,7 @@ import { Assets, Texture } from "pixi.js";
 import type { RegionBackgroundKey } from "./config";
 
 export interface TileTextures {
-  /** Background region 3072 x 3072 px (satu gambar menutup region 96 x 96 tile = 3072 px logis). */
+  /** Background region: grass biasa & varian dengan jalan vertikal. */
   backgrounds: Record<RegionBackgroundKey, Texture>;
   grass: Texture[];
   dirt: Texture[];
@@ -11,8 +11,8 @@ export interface TileTextures {
 
 const TILE_URLS = {
   backgrounds: {
-    grass: "/vegetation/grass/grass-3072.jpeg",
-    grassVerticalPath: "/vegetation/grass/grass-path-vertical-3072.jpeg",
+    grass: "/vegetation/grass/grass.jpeg",
+    grassVerticalPath: "/vegetation/grass/grass-path-vertical.jpeg",
   } satisfies Record<RegionBackgroundKey, string>,
   grass: ["01", "02", "03", "04"].map((variant) => `/tiles/grass/grass_${variant}.png`),
   dirt: ["01", "02", "03", "04"].map((variant) => `/tiles/dirt/dirt_${variant}.png`),

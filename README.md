@@ -8,7 +8,7 @@ Yang sudah berjalan:
 
 - **Dunia procedural seed-based**: 64 x 64 region, tiap region 96 x 96 tile (32 px logis), biome Grassland, Forest, Swamp, Mountain, Graveyard, Ruins, dan City (kota utama di tengah dunia). Biome dipilih dari field noise halus supaya batas antar biome menyambung alami.
 - **Isi region**: jalan (path) dari tiap koneksi region menuju hub di tengah region (A* dengan noise cost), tanah (dirt) dari noise + area sekitar jalan + clearing hub, sisanya rumput (grass).
-- **Background region**: ground memakai gambar **3072 x 3072 px** (`assets/vegetation/grass/grass-3072.jpeg`) yang di-fit 1:1 ke region 96 x 96 tile (3072 x 3072 px logis) dengan tint biome — tidak di-upscale, jadi tajam. Khusus region uji coba `region_32_32` (region start pemain) dipakai `grass-path-vertical-3072.jpeg`; jalan vertikal di tengah gambar jatuh di hub (48,48). Aset 3072 dibuat dari sumber 1024 px (`grass.jpeg` / `grass-path-vertical.jpeg`) yang di-upscale lalu ditambah detail native 3072 (helaian rumput, butiran tanah, bunga) lewat `tools/asset-pipeline/generate_region_background.py`. Tile rumput & tanah transparan (tidak dirender) sehingga background yang terlihat; hanya tile jalan (path) yang digambar di atasnya.
+- **Background region**: ground memakai gambar `assets/vegetation/grass/grass.jpeg` (1024 x 1024, di-tile 3 x 3 menutup region 3072 px) dengan tint biome. Khusus region uji coba `region_32_32` (region start pemain) dipakai `grass-path-vertical.jpeg` yang direntangkan satu gambar ke 3072 px sehingga jalan vertikal di tengah gambar jatuh di hub (48,48). Tile rumput & tanah transparan (tidak dirender) sehingga background yang terlihat; hanya tile jalan (path) yang digambar di atasnya.
 - **Jalan menyambung antar region**: posisi lintasan jalan di border dihitung dari hash border yang sama untuk kedua region, jadi jalan keluar satu region menyambung dengan jalan masuk region sebelahnya.
 - **Navigasi region**: panah navigasi ditempatkan di atas tile-tile tepi region (satu panah per tile tepi, hanya pada sisi yang punya koneksi — region 96 x 96 tile berarti 96 panah di tiap sisi yang terhubung). Klik tile tepi yang berpanah untuk pindah region; tombol arrow saat berada di tile paling tepi juga bisa. Pemain spawn di entrance seberang, satu tile ke dalam.
 - **World Map (tombol M)**: modal full-screen dengan tombol × untuk menutup. Tiap region punya thumbnail mini (16 x 16 px, dirender dari data tile region: rumput/tanah/jalan + tint biome). Peta dibuka dengan zoom awal 400% terpusat pada posisi pemain, bisa di-zoom in/out (mouse wheel atau tombol + / −), di-pan dengan drag saat ter-zoom, dan tombol Center untuk fokus kembali ke pemain. Fog of war: hanya region yang pernah dilalui pemain yang tampil; region lain (termasuk tetangga yang belum dikunjungi) tetap hitam/Unknown. Hover untuk info region, plus marker posisi pemain. World Map bukan teleport.
@@ -47,19 +47,6 @@ python3 tools/asset-pipeline/extract_terrain_tiles.py
 Sumber: `assets/vegetation/grass/grass.png` -> output `assets/tiles/{grass,dirt,path}/*.png` (64 x 64).
 Vite menyajikan folder `assets/` repo sebagai public dir (`/tiles/...`).
 
-Background region 3072 x 3072:
-
-```bash
-python3 tools/asset-pipeline/generate_region_background.py \
-  assets/vegetation/grass/grass.jpeg \
-  assets/vegetation/grass/grass-3072.jpeg
-python3 tools/asset-pipeline/generate_region_background.py \
-  assets/vegetation/grass/grass-path-vertical.jpeg \
-  assets/vegetation/grass/grass-path-vertical-3072.jpeg
-```
-
-Butuh Python dengan `Pillow` dan `numpy`. Sumber 1024 px tetap disimpan; output 3072 px dipakai game.
-
 ## Struktur
 
 ```
@@ -77,8 +64,7 @@ tools/
   asset-pipeline/         extract_terrain_tiles.py
   world-editor/           placeholder
 assets/
-  vegetation/grass/       grass.jpeg, grass-path-vertical.jpeg, stepee.jpeg (sumber 1024)
-                          grass-3072.jpeg, grass-path-vertical-3072.jpeg (background region 3072)
+  vegetation/grass/       grass.jpeg, grass-path-vertical.jpeg, stepee.jpeg (background region)
   tiles/                  grass/, dirt/, path/ (hasil pipeline)
 docs/
 ```
