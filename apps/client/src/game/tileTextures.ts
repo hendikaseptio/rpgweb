@@ -1,50 +1,42 @@
 import { Assets, Texture } from "pixi.js";
-import type { RegionBackgroundKey } from "./config";
+
+export type GrasslandBackgroundKey =
+  | "plain"
+  | "topDown"
+  | "leftRight"
+  | "topLeft"
+  | "topRight"
+  | "leftDown"
+  | "rightDown";
 
 export interface TileTextures {
-  /** Background region: grass biasa & varian dengan jalan vertikal. */
-  backgrounds: Record<RegionBackgroundKey, Texture>;
-  grass: Texture[];
-  dirt: Texture[];
-  path: Texture[];
+  /** Background region dari assets/environment/grassland (masing-masing 2048 x 2048 px). */
+  grassland: Record<GrasslandBackgroundKey, Texture>;
 }
 
-const TILE_URLS = {
-  backgrounds: {
-    grass: "/vegetation/grass/grass.jpeg",
-    grassVerticalPath: "/vegetation/grass/grass-path-vertical.jpeg",
-  } satisfies Record<RegionBackgroundKey, string>,
-  grass: ["01", "02", "03", "04"].map((variant) => `/tiles/grass/grass_${variant}.png`),
-  dirt: ["01", "02", "03", "04"].map((variant) => `/tiles/dirt/dirt_${variant}.png`),
-  path: ["01", "02"].map((variant) => `/tiles/path/path_${variant}.png`),
+const GRASSLAND_URLS: Record<GrasslandBackgroundKey, string> = {
+  plain: "/environment/grassland/grassland.jpeg",
+  topDown: "/environment/grassland/grassland-path-top-down.jpeg",
+  leftRight: "/environment/grassland/grassland-path-left-right.jpeg",
+  topLeft: "/environment/grassland/grassland-path-top-left.jpeg",
+  topRight: "/environment/grassland/grassland-path-top-right.jpeg",
+  leftDown: "/environment/grassland/grassland-path-left-down.jpeg",
+  rightDown: "/environment/grassland/grassland-path-right-down.jpeg",
 };
 
 export async function loadTileTextures(): Promise<TileTextures> {
-  const backgroundUrls = Object.values(TILE_URLS.backgrounds);
-  const urls = [...TILE_URLS.grass, ...TILE_URLS.dirt, ...TILE_URLS.path, ...backgroundUrls];
+  const entries = Object.entries(GRASSLAND_URLS) as Array<[GrasslandBackgroundKey, string]>;
+  const urls = entries.map(([, url]) => url);
   await Assets.load(urls);
 
-  const get = (url: string): Texture => {
+  const grassland = {} as Record<GrasslandBackgroundKey, Texture>;
+  for (const [key, url] of entries) {
     const texture = Assets.get<Texture>(url);
     if (!texture) throw new Error(`Texture tidak ditemukan: ${url}`);
-    texture.source.scaleMode = "nearest";
-    return texture;
-  };
-
-  const getBackground = (url: string): Texture => {
-    const texture = get(url);
     // Background berupa gambar lukis (bukan pixel art), jadi pakai smoothing linear.
     texture.source.scaleMode = "linear";
-    return texture;
-  };
+    grassland[key] = texture;
+  }
 
-  return {
-    backgrounds: {
-      grass: getBackground(TILE_URLS.backgrounds.grass),
-      grassVerticalPath: getBackground(TILE_URLS.backgrounds.grassVerticalPath),
-    },
-    grass: TILE_URLS.grass.map(get),
-    dirt: TILE_URLS.dirt.map(get),
-    path: TILE_URLS.path.map(get),
-  };
+  return { grassland };
 }

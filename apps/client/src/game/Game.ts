@@ -107,7 +107,12 @@ export class Game {
     if (import.meta.env.DEV) {
       (window as unknown as Record<string, unknown>).__darklands = {
         state: () => ({
-          region: { x: this.currentRegion.x, y: this.currentRegion.y, biome: this.currentRegion.biome },
+          region: {
+            x: this.currentRegion.x,
+            y: this.currentRegion.y,
+            biome: this.currentRegion.biome,
+            roadLayout: this.currentRegion.roadLayout,
+          },
           playerTile: { ...this.player.tile },
           destination: this.player.destinationTile,
           visited: [...this.visited],

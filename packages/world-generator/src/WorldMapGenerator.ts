@@ -6,6 +6,7 @@ import {
   type WorldRegion,
 } from "@darklands/game-core";
 import { fbm2D, hashInts } from "./rng";
+import { generateRoadLayouts } from "./RoadNetwork";
 
 /** Region utama (kota) selalu berada di tengah dunia. */
 export const CAPITAL_COORDS = { x: WORLD_SIZE >> 1, y: WORLD_SIZE >> 1 };
@@ -37,6 +38,7 @@ export function pickBiome(x: number, y: number, seed: number): BiomeId {
 /** Menghasilkan grid world map 64 x 64 region secara deterministik dari seed. */
 export function generateWorldMap(seed: number): WorldMapData {
   const regions: WorldRegion[][] = [];
+  const roadLayouts = generateRoadLayouts(seed, WORLD_SIZE, WORLD_SIZE, CAPITAL_COORDS);
 
   for (let y = 0; y < WORLD_SIZE; y++) {
     const row: WorldRegion[] = [];
@@ -56,6 +58,7 @@ export function generateWorldMap(seed: number): WorldMapData {
           east: x < WORLD_SIZE - 1,
           west: x > 0,
         },
+        roadLayout: roadLayouts[y][x],
       });
     }
     regions.push(row);

@@ -26,6 +26,20 @@ export interface RegionConnections {
   west: boolean;
 }
 
+/**
+ * Layout jalan sebuah region di world map. Ditentukan di level world map
+ * (bukan dari tile di dalam region) untuk memilih background environment
+ * grassland yang punya jalan sesuai arah koneksinya.
+ */
+export type RegionRoadLayout =
+  | "none"
+  | "north-south"
+  | "east-west"
+  | "north-west"
+  | "north-east"
+  | "south-west"
+  | "south-east";
+
 export interface WorldRegion {
   id: string;
   x: number;
@@ -33,6 +47,7 @@ export interface WorldRegion {
   biome: BiomeId;
   seed: number;
   connections: RegionConnections;
+  roadLayout: RegionRoadLayout;
 }
 
 export interface WorldMapData {
@@ -56,8 +71,6 @@ export interface GeneratedRegion {
   region: WorldRegion;
   width: number;
   height: number;
-  /** Row-major tile types (index = y * width + x). */
-  tiles: Uint8Array;
   hub: TilePoint;
   /** Tile di tepi region tempat jalan melintas, atau null bila tidak ada koneksi. */
   entrances: Record<Direction, TilePoint | null>;

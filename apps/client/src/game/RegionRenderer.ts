@@ -1,15 +1,68 @@
-import { Container, Sprite, TilingSprite, type Texture } from "pixi.js";
-import { TILE_SIZE, TileType, type GeneratedRegion } from "@darklands/game-core";
+import { Container, Sprite } from "pixi.js";
+import { TILE_SIZE, type GeneratedRegion, type RegionRoadLayout } from "@darklands/game-core";
 import { BIOME_CONFIG, hashInts } from "@darklands/world-generator";
-import { REGION_BACKGROUND_OVERRIDES, type RegionBackgroundKey } from "./config";
-import type { TileTextures } from "./tileTextures";
+import type { GrasslandBackgroundKey, TileTextures } from "./tileTextures";
+
+type CornerLayout = "north-west" | "north-east" | "south-west" | "south-east";
+
+interface BackgroundPick {
+  key: GrasslandBackgroundKey;
+  flipX: boolean;
+  flipY: boolean;
+}
 
 /**
- * Merender ground satu region ke layer PixiJS:
- * - Background gambar region (grass.jpeg di-tile 3x3, atau grass-path-vertical.jpeg
- *   yang direntangkan satu gambar agar jalan vertikalnya lewat tengah/hub).
- * - Tile rumput & tanah transparan (tidak digambar) sehingga background yang terlihat.
- * - Hanya tile jalan (Path) yang digambar di atas background.
+ * Varian sudut memakai grassland-path-left-down (jalan barat + selatan) dan
+ * grassland-path-right-down (timur + selatan) yang ujung jalannya berada dekat
+ * tengah sisi, lalu di-mirror agar arahnya sesuai layout. Aset top-left /
+ * top-right bawaan punya ujung jalan atas di ~64% / ~29% lebar (tidak tengah),
+ * sehingga tidak dipakai untuk sudut agar jalan antar region tetap sejajar.
+ */
+const CORNER_VARIANTS: Record<
+  CornerLayout,
+  { leftDown: { flipX: boolean; flipY: boolean }; rightDown: { flipX: boolean; flipY: boolean } }
+> = {
+  "south-west": {
+    leftDown: { flipX: false, flipY: false },
+    rightDown: { flipX: true, flipY: false },
+  },
+  "south-east": {
+    leftDown: { flipX: true, flipY: false },
+    rightDown: { flipX: false, flipY: false },
+  },
+  "north-west": {
+    leftDown: { flipX: false, flipY: true },
+    rightDown: { flipX: true, flipY: true },
+  },
+  "north-east": {
+    leftDown: { flipX: true, flipY: true },
+    rightDown: { flipX: false, flipY: true },
+  },
+};
+
+function pickBackground(layout: RegionRoadLayout, seed: number): BackgroundPick {
+  switch (layout) {
+    case "none":
+      return { key: "plain", flipX: false, flipY: false };
+    case "north-south":
+      return { key: "topDown", flipX: false, flipY: false };
+    case "east-west":
+      return { key: "leftRight", flipX: false, flipY: false };
+    default: {
+      const variants = CORNER_VARIANTS[layout];
+      const useLeftDown = hashInts(seed, 0xc0a1) % 2 === 0;
+      return useLeftDown
+        ? { key: "leftDown", ...variants.leftDown }
+        : { key: "rightDown", ...variants.rightDown };
+    }
+  }
+}
+
+/**
+ * Merender ground satu region dari environment grassland.
+ * Background dipilih berdasarkan `region.region.roadLayout` yang ditentukan di
+ * world map, sehingga jalan di antar region saling menyambung. Tidak ada lagi
+ * tile path/dirt yang digenerate di dalam region.
  */
 export class RegionRenderer {
   readonly groundLayer = new Container();
@@ -22,50 +75,21 @@ export class RegionRenderer {
   render(region: GeneratedRegion): void {
     this.clear();
 
-    const biome = BIOME_CONFIG[region.region.biome];
-    const tint = biome.tint;
+    const worldRegion = region.region;
+    const biome = BIOME_CONFIG[worldRegion.biome];
     const width = region.width * TILE_SIZE;
     const height = region.height * TILE_SIZE;
-    const backgroundKey: RegionBackgroundKey =
-      REGION_BACKGROUND_OVERRIDES[region.region.id] ?? "grass";
+    const pick = pickBackground(worldRegion.roadLayout, worldRegion.seed);
+    const texture = this.textures.grassland[pick.key];
 
-    let background: Sprite | TilingSprite;
-    if (backgroundKey === "grassVerticalPath") {
-      // Satu gambar 1024 px direntangkan ke 3072 px: jalan vertikal di tengah gambar
-      // jatuh tepat di x = 1536 (tile 48 = hub), dari tepi utara ke tepi selatan.
-      const sprite = new Sprite(this.textures.backgrounds.grassVerticalPath);
-      sprite.width = width;
-      sprite.height = height;
-      background = sprite;
-    } else {
-      // Gambar grass 1024 px di-tile 3x3 menutup region 3072 px.
-      background = new TilingSprite({
-        texture: this.textures.backgrounds.grass,
-        width,
-        height,
-      });
-    }
-    if (tint !== 0xffffff) background.tint = tint;
+    const background = new Sprite(texture);
+    background.anchor.set(0.5);
+    background.position.set(width / 2, height / 2);
+    const scaleX = width / texture.width;
+    const scaleY = height / texture.height;
+    background.scale.set(pick.flipX ? -scaleX : scaleX, pick.flipY ? -scaleY : scaleY);
+    if (biome.tint !== 0xffffff) background.tint = biome.tint;
     this.groundLayer.addChild(background);
-
-    // Tile grass & dirt sengaja transparan; hanya path yang perlu overlay.
-    const sprites: Sprite[] = [];
-    for (let y = 0; y < region.height; y++) {
-      for (let x = 0; x < region.width; x++) {
-        const tile = region.tiles[y * region.width + x];
-        if (tile !== TileType.Path) continue;
-
-        const sprite = new Sprite(this.pickPathTexture(region, x, y));
-        sprite.x = x * TILE_SIZE;
-        sprite.y = y * TILE_SIZE;
-        sprite.width = TILE_SIZE;
-        sprite.height = TILE_SIZE;
-        if (tint !== 0xffffff) sprite.tint = tint;
-        sprites.push(sprite);
-      }
-    }
-
-    this.groundLayer.addChild(...sprites);
   }
 
   clear(): void {
@@ -73,11 +97,5 @@ export class RegionRenderer {
     for (const child of children) {
       child.destroy({ texture: false, textureSource: false });
     }
-  }
-
-  private pickPathTexture(region: GeneratedRegion, x: number, y: number): Texture {
-    const variant = hashInts(region.region.seed, x, y, TileType.Path);
-    const useCobblestone = this.textures.path.length > 1 && variant % 7 === 0;
-    return this.textures.path[useCobblestone ? 1 : 0];
   }
 }

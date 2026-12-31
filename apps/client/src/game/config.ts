@@ -4,17 +4,6 @@ export const WORLD_SEED = 39297;
 /** Region awal pemain: kota utama di tengah dunia (32, 32). */
 export const START_REGION = { x: 32, y: 32 };
 
-export type RegionBackgroundKey = "grass" | "grassVerticalPath";
-
-/**
- * Override background per region. Region start (32, 32) memakai gambar
- * grass-path-vertical (jalan vertikal di tengah = hub tile 48,48) untuk uji coba
- * apakah jalan di background sudah pas dengan hub/jalan region.
- */
-export const REGION_BACKGROUND_OVERRIDES: Record<string, RegionBackgroundKey> = {
-  region_32_32: "grassVerticalPath",
-};
-
 /** Zoom kamera: tile 32 px logis dirender 64 px di layar (tekstur 64 px = 1:1). */
 export const CAMERA_ZOOM = 2;
 

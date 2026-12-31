@@ -1,6 +1,7 @@
-import { TileType, type GeneratedRegion } from "@darklands/game-core";
+import type { GeneratedRegion, RegionRoadLayout } from "@darklands/game-core";
 import { BIOME_CONFIG } from "./BiomeConfiguration";
 import { hash01 } from "./rng";
+import { roadLayoutSides } from "./RoadNetwork";
 
 export interface RegionThumbnail {
   size: number;
@@ -12,14 +13,9 @@ type Rgb = [number, number, number];
 
 /** Warna dasar ground sebelum tint biome (mendekati rata-rata tile di assets/tiles). */
 const GRASS_COLOR: Rgb = [104, 134, 58];
-const DIRT_COLOR: Rgb = [143, 108, 68];
 const PATH_COLOR: Rgb = [180, 144, 94];
 
 export const DEFAULT_THUMBNAIL_SIZE = 16;
-
-function clamp01(value: number): number {
-  return Math.min(1, Math.max(0, value));
-}
 
 function clampByte(value: number): number {
   return Math.min(255, Math.max(0, Math.round(value)));
@@ -32,59 +28,52 @@ function tinted(color: Rgb, tint: number): Rgb {
   return [(color[0] * tr) / 255, (color[1] * tg) / 255, (color[2] * tb) / 255];
 }
 
-function mix(a: Rgb, b: Rgb, t: number): Rgb {
-  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+/**
+ * Cek apakah titik ternormalisasi (nx, ny) kena gambar jalan di thumbnail.
+ * Jalan digambar lurus dari tengah tiap sisi yang aktif menuju pusat region,
+ * mengikuti layout world map sehingga menyambung antar region di World Map.
+ */
+function isRoadPixel(layout: RegionRoadLayout, nx: number, ny: number): boolean {
+  if (layout === "none") return false;
+  const sides = roadLayoutSides(layout);
+  const halfWidth = 0.07;
+  const nearVertical = Math.abs(nx - 0.5) <= halfWidth;
+  const nearHorizontal = Math.abs(ny - 0.5) <= halfWidth;
+
+  const verticalPart =
+    nearVertical &&
+    ((sides.north && ny <= 0.5) || (sides.south && ny >= 0.5));
+  const horizontalPart =
+    nearHorizontal &&
+    ((sides.west && nx <= 0.5) || (sides.east && nx >= 0.5));
+  return verticalPart || horizontalPart;
 }
 
 /**
- * Merender thumbnail satu region dari data tile-nya (dipakai di World Map).
- * Setiap pixel thumbnail merangkum satu blok tile: campuran rumput/tanah + jalan,
- * sehingga jalan yang menyambung antar region ikut terlihat di peta dunia.
+ * Merender thumbnail satu region untuk World Map.
+ * Ground memakai warna biome, sedangkan jalan mengikuti `roadLayout` region
+ * yang ditentukan di world map (bukan data tile di dalam region).
  */
 export function renderRegionThumbnail(region: GeneratedRegion, size = DEFAULT_THUMBNAIL_SIZE): RegionThumbnail {
   const pixels = new Uint8ClampedArray(size * size * 4);
   const biome = BIOME_CONFIG[region.region.biome];
   const grass = tinted(GRASS_COLOR, biome.tint);
-  const dirt = tinted(DIRT_COLOR, biome.tint);
   const path = tinted(PATH_COLOR, biome.tint);
-
-  const cellWidth = region.width / size;
-  const cellHeight = region.height / size;
+  const layout = region.region.roadLayout;
 
   for (let by = 0; by < size; by++) {
-    const y0 = Math.floor(by * cellHeight);
-    const y1 = Math.max(y0 + 1, Math.min(region.height, Math.floor((by + 1) * cellHeight)));
-
     for (let bx = 0; bx < size; bx++) {
-      const x0 = Math.floor(bx * cellWidth);
-      const x1 = Math.max(x0 + 1, Math.min(region.width, Math.floor((bx + 1) * cellWidth)));
+      const nx = (bx + 0.5) / size;
+      const ny = (by + 0.5) / size;
+      const road = isRoadPixel(layout, nx, ny);
 
-      let dirtCount = 0;
-      let pathCount = 0;
-      let total = 0;
-      for (let y = y0; y < y1; y++) {
-        for (let x = x0; x < x1; x++) {
-          const tile = region.tiles[y * region.width + x];
-          if (tile === TileType.Path) pathCount++;
-          else if (tile === TileType.Dirt) dirtCount++;
-          total++;
-        }
-      }
-      total = Math.max(1, total);
-
-      const dirtFraction = dirtCount / total;
-      const pathFraction = pathCount / total;
-
-      let color = mix(grass, dirt, clamp01((dirtFraction - 0.12) / 0.5));
-      if (pathCount > 0) {
-        color = mix(color, path, clamp01(0.62 + pathFraction * 1.4));
-      }
-
+      // Variasi halus supaya ground tidak terlihat datar.
       const shade = 0.9 + hash01(region.region.seed, bx, by) * 0.2;
+      const base = road ? path : grass;
       const index = (by * size + bx) * 4;
-      pixels[index] = clampByte(color[0] * shade);
-      pixels[index + 1] = clampByte(color[1] * shade);
-      pixels[index + 2] = clampByte(color[2] * shade);
+      pixels[index] = clampByte(base[0] * shade);
+      pixels[index + 1] = clampByte(base[1] * shade);
+      pixels[index + 2] = clampByte(base[2] * shade);
       pixels[index + 3] = 255;
     }
   }
