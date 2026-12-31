@@ -76,27 +76,63 @@ export type TileType = (typeof TileType)[keyof typeof TileType];
 export type RegionObjectType = "tree" | "rock";
 
 /**
- * Jenis pohon: menentukan aset visual & campuran per hutan.
- * - pine: hutan pinus (pine.png / pinelarge.png)
- * - tree: pohon biasa (tree.png)
- * - deadtree: pohon mati (deadtree.png / largedeadtree.png)
- * - pinedeadtree: pinus mati (pinedeadtree.png)
- * - logtree: pohon tumbang/tumpukan kayu (logtree.png)
+ * Spesies vegetasi. Tiap spesies punya banyak varian aset
+ * (hidup, mati, tumbang/batu akar, dll) yang dipilih per biome.
  */
-export type TreeKind = "pine" | "tree" | "deadtree" | "pinedeadtree" | "logtree";
+export type VegetationSpecies = "oak" | "pine" | "brich" | "bush" | "berry";
 
-/** Ukuran visual objek (khusus pohon): normal atau large. */
-export type RegionObjectSize = "normal" | "large";
+/**
+ * Varian aset spesifik — menentukan gambar yang dirender.
+ * - oak    : oak, oak2 (hidup), oakdead (mati), oakroot (tunggul),
+ *            logoak/logoak2/logtree/logtree2 (kayu di tanah)
+ * - pine   : pine1-3 (hidup), pinelarge1-3 (besar), pinedead/pinelargedead (mati)
+ * - brich  : brich1-3 (hidup), deadbrich/deadbrich2 (mati), root (tunggul),
+ *            logbrich/logbrich2 (kayu di tanah)
+ * - bush   : bushes, bushessmall, busheslarge
+ * - berry  : berry, berryblue, berryred
+ */
+export type VegetationVariant =
+  | "oak"
+  | "oak2"
+  | "oakdead"
+  | "oakroot"
+  | "logoak"
+  | "logoak2"
+  | "logtree"
+  | "logtree2"
+  | "pine1"
+  | "pine2"
+  | "pine3"
+  | "pinelarge1"
+  | "pinelarge2"
+  | "pinelarge3"
+  | "pinedead"
+  | "pinelargedead"
+  | "brich1"
+  | "brich2"
+  | "brich3"
+  | "deadbrich"
+  | "deadbrich2"
+  | "root"
+  | "logbrich"
+  | "logbrich2"
+  | "bushes"
+  | "bushessmall"
+  | "busheslarge"
+  | "berry"
+  | "berryblue"
+  | "berryred";
 
 export interface RegionObject {
   type: RegionObjectType;
   /** Tile anchor (tile kaki/collision). */
   x: number;
   y: number;
-  /** Hanya untuk pohon: jenis pohon (aset visual). Batu tidak punya ini. */
-  kind?: TreeKind;
-  /** Hanya untuk pohon: menentukan skala visual. Batu selalu normal. */
-  size?: RegionObjectSize;
+  /**
+   * Hanya untuk tipe "tree": varian vegetasi yang dirender
+   * (oak, pine mati, semak, berry, kayu tumbang, dst).
+   */
+  variant?: VegetationVariant;
 }
 
 export interface GeneratedRegion {

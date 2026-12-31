@@ -1,6 +1,6 @@
-import type { GeneratedRegion, RegionObject, RegionObjectSize, RegionObjectType, RegionRoadLayout, TilePoint } from "@darklands/game-core";
+import type { GeneratedRegion, RegionObject, RegionObjectType, RegionRoadLayout, TilePoint } from "@darklands/game-core";
 import { hash01 } from "./rng";
-import { pickTreeKind, treeSetFor } from "./TreeConfiguration";
+import { pickVariant, vegetationSetFor } from "./VegetationConfiguration";
 
 interface PlacementConfig {
   trees: number;
@@ -101,8 +101,8 @@ export function generateRegionObjects(region: GeneratedRegion, groundMask?: Uint
   const occupied = new Set<string>();
   const config = densityForBiome(region.region.biome);
   const useGroundMask = groundMask != null && GROUND_MASK_BIOMES.has(region.region.biome);
-  // Campuran jenis pohon (persen) + peluang large per pool.
-  const treeSet = treeSetFor(region.region);
+  // Campuran spesies + varian vegetasi (oak/pine/brich/semak/berry) per pool biome.
+  const vegetationSet = vegetationSetFor(region.region);
 
   const isOnDirt = (x: number, y: number): boolean =>
     useGroundMask && groundMask[y * width + x] === 1;
@@ -123,10 +123,12 @@ export function generateRegionObjects(region: GeneratedRegion, groundMask?: Uint
       occupied.add(key(x, y));
 
       if (type === "tree") {
-        const kind = pickTreeKind(treeSet, hash01(region.region.seed, salt, attempts, 3));
-        const sizeRoll = hash01(region.region.seed, salt, attempts, 4);
-        const size: RegionObjectSize = sizeRoll < treeSet.largePercent / 100 ? "large" : "normal";
-        objects.push({ type, x, y, kind, size });
+        const variant = pickVariant(
+          vegetationSet,
+          hash01(region.region.seed, salt, attempts, 3),
+          hash01(region.region.seed, salt, attempts, 4),
+        );
+        objects.push({ type, x, y, variant });
       } else {
         objects.push({ type, x, y });
       }

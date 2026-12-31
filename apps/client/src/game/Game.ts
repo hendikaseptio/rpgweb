@@ -13,6 +13,7 @@ import { generateRegion, generateWorldMap, getRegion } from "@darklands/world-ge
 import { Hud } from "../ui/Hud";
 import { WorldMapUI } from "../ui/WorldMapUI";
 import { CAMERA_LERP, CAMERA_ZOOM, START_REGION, WORLD_SEED } from "./config";
+import { CloudLayer } from "./CloudLayer";
 import { DayNightCycle } from "./DayNightCycle";
 import { EdgeArrows } from "./EdgeArrows";
 import { PathPreview } from "./PathPreview";
@@ -58,6 +59,7 @@ export class Game {
   private renderer!: RegionRenderer;
   private edgeArrows!: EdgeArrows;
   private pathPreview!: PathPreview;
+  private clouds!: CloudLayer;
   private objectsRenderer!: RegionObjectsRenderer;
   private worldLayer!: Container;
   private ysortLayer!: Container;
@@ -100,12 +102,14 @@ export class Game {
     this.ysortLayer = this.objectsRenderer.layer;
     this.ysortLayer.sortableChildren = true;
     this.worldLayer = new Container();
-    // Urutan layer: ground -> panah tile tepi -> preview path -> entity/object (y-sorted).
+    // Urutan layer: ground -> panah tile tepi -> preview path -> entity/object (y-sorted) -> awan.
+    this.clouds = new CloudLayer();
     this.worldLayer.addChild(
       this.renderer.groundLayer,
       this.edgeArrows.layer,
       this.pathPreview.layer,
       this.ysortLayer,
+      this.clouds.layer,
     );
     this.app.stage.addChild(this.worldLayer);
 
@@ -157,6 +161,25 @@ export class Game {
           },
           weather: { mode: this.rain.mode },
           objectCount: this.generated.objects.length,
+          // Contoh transform bayangan objek pertama (verifikasi dinamika sunlight).
+          shadowSample: (() => {
+            const item = this.objectsRenderer.items[0];
+            if (!item) return null;
+            return {
+              x: item.shadow.position.x,
+              scaleX: item.shadow.scale.x,
+              alpha: item.shadow.alpha,
+              rx: item.shadowRx,
+            };
+          })(),
+          // Awan aktif + posisi 3 pertama (verifikasi drift).
+          cloudSample: (() => {
+            const children = this.clouds.layer.children;
+            return {
+              count: children.length,
+              xs: children.slice(0, 3).map((c) => Math.round(c.x)),
+            };
+          })(),
           tickCount: this.debugTickCount,
         }),
         dayNight: this.dayNight,
@@ -464,6 +487,7 @@ export class Game {
     this.camY = this.player.pixelY;
     this.applyCamera();
     this.objectsRenderer.updateTransparency(this.player.pixelX, this.player.pixelY);
+    this.objectsRenderer.updateSunlight(this.dayNight.progress);
 
     this.hud.updateRegion(region, this.visited.size);
     if (this.mapUI.isOpen) {
@@ -517,6 +541,7 @@ export class Game {
   private update(dt: number): void {
     this.debugTickCount++;
     this.dayNight.update(dt);
+    this.clouds.update(dt);
     if (this.mapUI.isOpen) return;
     this.player.update(dt);
 
@@ -536,6 +561,7 @@ export class Game {
     this.camY += (targetY - this.camY) * smoothing;
     this.applyCamera();
     this.objectsRenderer.updateTransparency(this.player.pixelX, this.player.pixelY);
+    this.objectsRenderer.updateSunlight(this.dayNight.progress);
   }
 
   private applyCamera(): void {
