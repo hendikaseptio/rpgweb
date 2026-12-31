@@ -1,5 +1,6 @@
 export * from "./rng";
 export * from "./BiomeConfiguration";
+export * from "./TreeConfiguration";
 export * from "./WorldMapGenerator";
 export * from "./RoadNetwork";
 export * from "./RegionObjectGenerator";

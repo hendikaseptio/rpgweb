@@ -40,7 +40,7 @@ export function entranceTile(region: WorldRegion, direction: Direction): TilePoi
  * environment grassland sesuai layout tersebut. Region hanya menyimpan hub
  * dan tile entrance untuk spawn saat berpindah region.
  */
-export function generateRegion(_world: WorldMapData, region: WorldRegion): GeneratedRegion {
+export function generateRegion(_world: WorldMapData, region: WorldRegion, groundMask?: Uint8Array): GeneratedRegion {
   const width = REGION_WIDTH;
   const height = REGION_HEIGHT;
   const hub: TilePoint = { x: width >> 1, y: height >> 1 };
@@ -64,7 +64,7 @@ export function generateRegion(_world: WorldMapData, region: WorldRegion): Gener
     objects: [],
     blocked: new Uint8Array(width * height),
   };
-  generated.objects = generateRegionObjects(generated);
+  generated.objects = generateRegionObjects(generated, groundMask);
   generated.blocked = buildBlockedGrid(width, height, generated.objects);
   return generated;
 }

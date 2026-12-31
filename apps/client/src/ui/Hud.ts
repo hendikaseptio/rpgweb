@@ -102,7 +102,10 @@ export class Hud {
 
   updateRegion(region: WorldRegion, visitedCount: number): void {
     const config = BIOME_CONFIG[region.biome];
-    this.biomeEl.textContent = config.label;
+    // Hutan pinus & hutan biasa punya label berbeda biar jelas saat testing.
+    this.biomeEl.textContent = region.biome === "forest"
+      ? (region.forestVariant === "pine" ? "Pine Forest" : "Forest")
+      : config.label;
     this.regionEl.textContent = `Region ${region.x}, ${region.y} · Visited ${visitedCount}`;
   }
 

@@ -12,6 +12,15 @@ import { generateRoadLayouts } from "./RoadNetwork";
 export const CAPITAL_COORDS = { x: WORLD_SIZE >> 1, y: WORLD_SIZE >> 1 };
 
 /**
+ * Varian hutan: noise frekuensi rendah supaya hutan pinus terbentuk berkelompok
+ * (bukan acak per region). "pine" = hutan pinus, "normal" = hutan biasa.
+ */
+export function pickForestVariant(x: number, y: number, seed: number): "pine" | "normal" {
+  const field = fbm2D(x * 0.1 + 5.3, y * 0.1 + 9.7, seed + 777, 3);
+  return field > 0.5 ? "pine" : "normal";
+}
+
+/**
  * Menentukan biome dari dua field noise yang halus (elevation + moisture),
  * sehingga batas antar biome menyambung secara alami.
  */
@@ -59,6 +68,7 @@ export function generateWorldMap(seed: number): WorldMapData {
           west: x > 0,
         },
         roadLayout: roadLayouts[y][x],
+        forestVariant: pickForestVariant(x, y, seed),
       });
     }
     regions.push(row);

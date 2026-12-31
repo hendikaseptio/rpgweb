@@ -1,4 +1,5 @@
 import { Assets, Texture } from "pixi.js";
+import type { RegionRoadLayout } from "@darklands/game-core";
 
 export type GrasslandBackgroundKey =
   | "plain"
@@ -14,7 +15,7 @@ export interface TileTextures {
   grassland: Record<GrasslandBackgroundKey, Texture>;
 }
 
-const GRASSLAND_URLS: Record<GrasslandBackgroundKey, string> = {
+export const GRASSLAND_URLS: Record<GrasslandBackgroundKey, string> = {
   plain: "/environment/grassland/grassland.jpeg",
   topDown: "/environment/grassland/grassland-path-top-down.jpeg",
   leftRight: "/environment/grassland/grassland-path-left-right.jpeg",
@@ -22,6 +23,17 @@ const GRASSLAND_URLS: Record<GrasslandBackgroundKey, string> = {
   topRight: "/environment/grassland/grassland-path-top-right.jpeg",
   leftDown: "/environment/grassland/grassland-path-left-down.jpeg",
   rightDown: "/environment/grassland/grassland-path-right-down.jpeg",
+};
+
+/** Mapping layout world map -> aset environment grassland yang sesuai (tanpa invert/mirror). */
+export const BACKGROUND_BY_LAYOUT: Record<RegionRoadLayout, GrasslandBackgroundKey> = {
+  none: "plain",
+  "north-south": "topDown",
+  "east-west": "leftRight",
+  "north-west": "topLeft",
+  "north-east": "topRight",
+  "south-west": "leftDown",
+  "south-east": "rightDown",
 };
 
 export async function loadTileTextures(): Promise<TileTextures> {

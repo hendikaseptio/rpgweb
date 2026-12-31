@@ -3,8 +3,8 @@ import { TILE_SIZE, type TilePoint } from "@darklands/game-core";
 import { PLAYER_SPEED_TILES_PER_SECOND } from "./config";
 
 /** Ukuran visual karakter dalam satuan tile (footprint/tinggi tampilan). */
-const CHARACTER_WIDTH_TILES = 2;
-const CHARACTER_HEIGHT_TILES = 2;
+const CHARACTER_WIDTH_TILES = 2.5;
+const CHARACTER_HEIGHT_TILES = 2.5;
 
 /** Karakter sederhana untuk menguji dunia (berjalan tile per tile). */
 export class Player {

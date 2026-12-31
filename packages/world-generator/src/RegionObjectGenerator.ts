@@ -1,10 +1,17 @@
-import type { GeneratedRegion, RegionObject, RegionObjectType, RegionRoadLayout, TilePoint } from "@darklands/game-core";
+import type { GeneratedRegion, RegionObject, RegionObjectSize, RegionObjectType, RegionRoadLayout, TilePoint } from "@darklands/game-core";
 import { hash01 } from "./rng";
+import { pickTreeKind, treeSetFor } from "./TreeConfiguration";
 
 interface PlacementConfig {
   trees: number;
   rocks: number;
 }
+
+/**
+ * Biome yang dicek terhadap ground mask (rumput vs tanah) agar pohon
+ * tidak spawn di tengah jalan.
+ */
+const GROUND_MASK_BIOMES = new Set(["grassland", "forest"]);
 
 /** Kepadatan objek per biome. Forest sengaja banyak pohon (base grassland). */
 const BIOME_DENSITY: Record<string, PlacementConfig> = {
@@ -81,12 +88,24 @@ function isReserved(
   return false;
 }
 
-/** Tempatkan objek acak deterministik. Hindari jalan, hub, entrance, dan tepi. */
-export function generateRegionObjects(region: GeneratedRegion): RegionObject[] {
+/**
+ * Tempatkan objek acak deterministik. Hindari jalan, hub, entrance, dan tepi.
+ *
+ * `groundMask` (opsional, dari sampling background tiap tile) menandai tile
+ * yang dominannya tanah/jalan (1) vs rumput (0). Untuk grassland & forest,
+ * pohon hanya ditempatkan di tile yang dominan rumput.
+ */
+export function generateRegionObjects(region: GeneratedRegion, groundMask?: Uint8Array): RegionObject[] {
   const { width, height, hub } = region;
   const objects: RegionObject[] = [];
   const occupied = new Set<string>();
   const config = densityForBiome(region.region.biome);
+  const useGroundMask = groundMask != null && GROUND_MASK_BIOMES.has(region.region.biome);
+  // Campuran jenis pohon (persen) + peluang large per pool.
+  const treeSet = treeSetFor(region.region);
+
+  const isOnDirt = (x: number, y: number): boolean =>
+    useGroundMask && groundMask[y * width + x] === 1;
 
   const tryPlace = (type: RegionObjectType, count: number, salt: number): void => {
     let placed = 0;
@@ -99,8 +118,18 @@ export function generateRegionObjects(region: GeneratedRegion): RegionObject[] {
       const x = Math.floor(r1 * width);
       const y = Math.floor(r2 * height);
       if (isReserved(occupied, region.region.roadLayout, region.entrances, hub, width, height, x, y)) continue;
+      // Pohon tidak boleh berdiri di tile tanah (berpotensi jalan).
+      if (type === "tree" && isOnDirt(x, y)) continue;
       occupied.add(key(x, y));
-      objects.push({ type, x, y });
+
+      if (type === "tree") {
+        const kind = pickTreeKind(treeSet, hash01(region.region.seed, salt, attempts, 3));
+        const sizeRoll = hash01(region.region.seed, salt, attempts, 4);
+        const size: RegionObjectSize = sizeRoll < treeSet.largePercent / 100 ? "large" : "normal";
+        objects.push({ type, x, y, kind, size });
+      } else {
+        objects.push({ type, x, y });
+      }
       placed++;
     }
   };

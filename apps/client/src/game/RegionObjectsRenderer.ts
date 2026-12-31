@@ -1,5 +1,11 @@
-import { Container, Graphics } from "pixi.js";
-import { TILE_SIZE, type RegionObject } from "@darklands/game-core";
+import { Container, Graphics, Sprite, Texture } from "pixi.js";
+import {
+  TILE_SIZE,
+  type RegionObject,
+  type RegionObjectSize,
+  type TreeKind,
+} from "@darklands/game-core";
+import type { VegetationTextures } from "./vegetationTextures";
 
 export interface RenderedRegionObject {
   data: RegionObject;
@@ -8,26 +14,40 @@ export interface RenderedRegionObject {
   bounds: { x: number; y: number; width: number; height: number };
 }
 
-const TREE_TRUNK_COLOR = 0x6a4a2d;
-const TREE_TRUNK_DARK = 0x4a331f;
-const TREE_LEAF_COLOR = 0x3f7a3a;
-const TREE_LEAF_DARK = 0x2f5f2d;
 const ROCK_COLOR = 0x7f7a72;
 const ROCK_DARK = 0x5f5b55;
 const ROCK_LIGHT = 0x9a948b;
 
 /**
- * Render objek statis region (pohon/batu) sebagai shape sederhana.
+ * Tinggi visual pohon per jenis & ukuran (dalam tile) — ATUR DI SINI.
+ * Collision tetap 1 tile anchor, jadi nilai ini murni visual.
+ */
+const TREE_HEIGHT_TILES: Record<TreeKind, Record<RegionObjectSize, number>> = {
+  pine: { normal: 6, large: 10},
+  tree: { normal: 9, large: 12 },
+  deadtree: { normal: 4, large: 3.0 },
+  pinedeadtree: { normal: 3.8, large: 5.2 },
+  logtree: { normal: 4, large: 1.4 },
+};
+
+/**
+ * Render objek statis region (pohon/batu).
+ * Pohon memakai aset gambar sesuai jenis (pine/biasa/mati/tumbang) & ukuran;
+ * batu masih shape sederhana.
  * Visual pohon lebih tinggi dari 1 tile, tapi collision tetap di tile anchor.
  */
 export class RegionObjectsRenderer {
   readonly layer = new Container();
   readonly items: RenderedRegionObject[] = [];
 
+  constructor(private readonly textures: VegetationTextures) {}
+
   render(objects: RegionObject[]): void {
     this.clear();
     for (const obj of objects) {
-      const view = obj.type === "tree" ? createTree() : createRock();
+      const view = obj.type === "tree"
+        ? createTree(this.textures, obj.kind ?? "tree", obj.size ?? "normal")
+        : createRock();
       const baseX = (obj.x + 0.5) * TILE_SIZE;
       const baseY = (obj.y + 1) * TILE_SIZE;
       view.position.set(baseX, baseY);
@@ -35,7 +55,7 @@ export class RegionObjectsRenderer {
       this.layer.addChild(view);
 
       const bounds = obj.type === "tree"
-        ? { x: baseX - TILE_SIZE * 0.8, y: baseY - TILE_SIZE * 2.6, width: TILE_SIZE * 1.6, height: TILE_SIZE * 2.6 }
+        ? treeBounds(this.textures, obj.kind ?? "tree", obj.size ?? "normal", baseX, baseY)
         : { x: baseX - TILE_SIZE * 0.45, y: baseY - TILE_SIZE * 0.7, width: TILE_SIZE * 0.9, height: TILE_SIZE * 0.8 };
 
       this.items.push({ data: obj, view, bounds });
@@ -64,49 +84,45 @@ export class RegionObjectsRenderer {
   }
 }
 
-function createTree(): Container {
+/** Dimensi visual pohon (px dunia) dari tekstur + tinggi per jenis/ukuran. */
+function treeDimensions(
+  textures: VegetationTextures,
+  kind: TreeKind,
+  size: RegionObjectSize,
+): { width: number; height: number } {
+  const texture: Texture = textures.tree[kind][size];
+  const height = TILE_SIZE * TREE_HEIGHT_TILES[kind][size];
+  const width = height * (texture.width / texture.height);
+  return { width, height };
+}
+
+function treeBounds(
+  textures: VegetationTextures,
+  kind: TreeKind,
+  size: RegionObjectSize,
+  baseX: number,
+  baseY: number,
+): { x: number; y: number; width: number; height: number } {
+  const { width, height } = treeDimensions(textures, kind, size);
+  return { x: baseX - width / 2, y: baseY - height, width, height };
+}
+
+function createTree(textures: VegetationTextures, kind: TreeKind, size: RegionObjectSize): Container {
   const root = new Container();
+  const { width, height } = treeDimensions(textures, kind, size);
 
-  // Bayangan kecil di tanah.
-  const shadow = new Graphics()
-    .ellipse(0, -2, TILE_SIZE * 0.28, TILE_SIZE * 0.12)
-    .fill({ color: 0x000000, alpha: 0.22 });
+  const sprite = new Sprite(textures.tree[kind][size]);
+  sprite.anchor.set(0.5, 1);
+  sprite.position.set(0, 0);
+  sprite.width = width;
+  sprite.height = height;
 
-  // Batang (anchor di bawah, di tile collision).
-  const trunkW = TILE_SIZE * 0.28;
-  const trunkH = TILE_SIZE * 0.9;
-  const trunk = new Graphics()
-    .roundRect(-trunkW / 2, -trunkH, trunkW, trunkH, 2)
-    .fill(TREE_TRUNK_COLOR);
-  trunk
-    .roundRect(-trunkW / 2, -trunkH, trunkW * 0.4, trunkH, 2)
-    .fill(TREE_TRUNK_DARK);
-
-  // Kanopi bertumpuk (sederhana).
-  const canopy = new Graphics();
-  canopy
-    .ellipse(0, -TILE_SIZE * 1.55, TILE_SIZE * 0.72, TILE_SIZE * 0.55)
-    .fill(TREE_LEAF_COLOR);
-  canopy
-    .ellipse(-TILE_SIZE * 0.22, -TILE_SIZE * 1.75, TILE_SIZE * 0.45, TILE_SIZE * 0.36)
-    .fill(TREE_LEAF_DARK);
-  canopy
-    .ellipse(TILE_SIZE * 0.2, -TILE_SIZE * 1.35, TILE_SIZE * 0.42, TILE_SIZE * 0.34)
-    .fill(0x4e8d45);
-  canopy
-    .ellipse(0, -TILE_SIZE * 1.15, TILE_SIZE * 0.55, TILE_SIZE * 0.35)
-    .fill(TREE_LEAF_COLOR);
-
-  root.addChild(shadow, trunk, canopy);
+  root.addChild(sprite);
   return root;
 }
 
 function createRock(): Container {
   const root = new Container();
-  const shadow = new Graphics()
-    .ellipse(0, -2, TILE_SIZE * 0.32, TILE_SIZE * 0.12)
-    .fill({ color: 0x000000, alpha: 0.2 });
-
   const rock = new Graphics();
   rock
     .roundRect(-TILE_SIZE * 0.34, -TILE_SIZE * 0.42, TILE_SIZE * 0.72, TILE_SIZE * 0.42, 5)
@@ -118,6 +134,6 @@ function createRock(): Container {
     .roundRect(TILE_SIZE * 0.02, -TILE_SIZE * 0.36, TILE_SIZE * 0.22, TILE_SIZE * 0.22, 3)
     .fill(ROCK_DARK);
 
-  root.addChild(shadow, rock);
+  root.addChild(rock);
   return root;
 }

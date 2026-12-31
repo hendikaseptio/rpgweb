@@ -1,18 +1,7 @@
 import { Container, Sprite } from "pixi.js";
-import { TILE_SIZE, type GeneratedRegion, type RegionRoadLayout } from "@darklands/game-core";
+import { TILE_SIZE, type GeneratedRegion } from "@darklands/game-core";
 import { BIOME_CONFIG } from "@darklands/world-generator";
-import type { GrasslandBackgroundKey, TileTextures } from "./tileTextures";
-
-/** Mapping layout world map -> aset environment grassland yang sesuai (tanpa invert/mirror). */
-const BACKGROUND_BY_LAYOUT: Record<RegionRoadLayout, GrasslandBackgroundKey> = {
-  none: "plain",
-  "north-south": "topDown",
-  "east-west": "leftRight",
-  "north-west": "topLeft",
-  "north-east": "topRight",
-  "south-west": "leftDown",
-  "south-east": "rightDown",
-};
+import { BACKGROUND_BY_LAYOUT, type TileTextures } from "./tileTextures";
 
 /**
  * Merender ground satu region dari environment grassland.

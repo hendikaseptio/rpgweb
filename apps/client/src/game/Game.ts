@@ -20,7 +20,9 @@ import { Player } from "./Player";
 import { RainEffect } from "./RainEffect";
 import { RegionObjectsRenderer } from "./RegionObjectsRenderer";
 import { RegionRenderer } from "./RegionRenderer";
-import { loadTileTextures } from "./tileTextures";
+import { buildGroundMasks, type GroundMasks } from "./groundMask";
+import { BACKGROUND_BY_LAYOUT, loadTileTextures } from "./tileTextures";
+import { loadVegetationTextures } from "./vegetationTextures";
 
 const KEY_TO_DIRECTION: Record<string, Direction> = {
   arrowup: "north",
@@ -65,6 +67,8 @@ export class Game {
   private dayNight!: DayNightCycle;
   private rain!: RainEffect;
   private debugTickCount = 0;
+  /** Mask rumput/tanah per layout background, dipakai saat generate objek region. */
+  private groundMasks!: GroundMasks;
 
   private currentRegion!: WorldRegion;
   private generated!: GeneratedRegion;
@@ -77,6 +81,8 @@ export class Game {
 
   async start(): Promise<void> {
     const tileTextures = await loadTileTextures();
+    const vegetationTextures = await loadVegetationTextures();
+    this.groundMasks = await buildGroundMasks();
 
     await this.app.init({
       background: 0x0b0e0a,
@@ -90,7 +96,7 @@ export class Game {
     this.renderer = new RegionRenderer(tileTextures);
     this.edgeArrows = new EdgeArrows();
     this.pathPreview = new PathPreview();
-    this.objectsRenderer = new RegionObjectsRenderer();
+    this.objectsRenderer = new RegionObjectsRenderer(vegetationTextures);
     this.ysortLayer = this.objectsRenderer.layer;
     this.ysortLayer.sortableChildren = true;
     this.worldLayer = new Container();
@@ -423,7 +429,8 @@ export class Game {
   private ensureRegion(region: WorldRegion): GeneratedRegion {
     let generated = this.regionCache.get(region.id);
     if (!generated) {
-      generated = generateRegion(this.world, region);
+      const mask = this.groundMasks[BACKGROUND_BY_LAYOUT[region.roadLayout]];
+      generated = generateRegion(this.world, region, mask);
       this.regionCache.set(region.id, generated);
     }
     return generated;
