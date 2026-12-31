@@ -2,6 +2,10 @@ import { Container, Graphics, Sprite, Texture } from "pixi.js";
 import { TILE_SIZE, type TilePoint } from "@darklands/game-core";
 import { PLAYER_SPEED_TILES_PER_SECOND } from "./config";
 
+/** Ukuran visual karakter dalam satuan tile (footprint/tinggi tampilan). */
+const CHARACTER_WIDTH_TILES = 2;
+const CHARACTER_HEIGHT_TILES = 2;
+
 /** Karakter sederhana untuk menguji dunia (berjalan tile per tile). */
 export class Player {
   readonly view = new Container();
@@ -20,9 +24,18 @@ export class Player {
     this.pixelX = (this.tile.x + 0.5) * TILE_SIZE;
     this.pixelY = (this.tile.y + 0.5) * TILE_SIZE;
 
-    const shadow = new Graphics().ellipse(0, 0, 9, 3.5).fill({ color: 0x000000, alpha: 0.38 });
+    // Bayangan menyesuaikan footprint 2 tile.
+    const shadowWidth = TILE_SIZE * CHARACTER_WIDTH_TILES * 0.45;
+    const shadowHeight = TILE_SIZE * CHARACTER_WIDTH_TILES * 0.16;
+    const shadow = new Graphics()
+      .ellipse(0, 0, shadowWidth / 2, shadowHeight / 2)
+      .fill({ color: 0x000000, alpha: 0.38 });
     this.sprite = new Sprite(createAdventurerTexture());
     this.sprite.anchor.set(0.5, 1);
+    // Skala visual karakter agar menempati ~2 tile (proporsional, patokan tinggi).
+    const targetHeight = TILE_SIZE * CHARACTER_HEIGHT_TILES;
+    const scale = targetHeight / this.sprite.texture.height;
+    this.sprite.scale.set(scale);
     this.view.addChild(shadow, this.sprite);
     this.syncView();
   }

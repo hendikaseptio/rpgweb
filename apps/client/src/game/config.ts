@@ -5,7 +5,7 @@ export const WORLD_SEED = 39297;
 export const START_REGION = { x: 32, y: 32 };
 
 /** Zoom kamera: tile 32 px logis dirender 64 px di layar (tekstur 64 px = 1:1). */
-export const CAMERA_ZOOM = 2;
+export const CAMERA_ZOOM = 1.3;
 
 /** Kecepatan gerak pemain dalam tile per detik. */
 export const PLAYER_SPEED_TILES_PER_SECOND = 5.5;

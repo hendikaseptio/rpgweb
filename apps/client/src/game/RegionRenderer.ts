@@ -79,14 +79,18 @@ export class RegionRenderer {
     const biome = BIOME_CONFIG[worldRegion.biome];
     const width = region.width * TILE_SIZE;
     const height = region.height * TILE_SIZE;
+    // const width = region.width;
+    // const height = region.height;
     const pick = pickBackground(worldRegion.roadLayout, worldRegion.seed);
     const texture = this.textures.grassland[pick.key];
 
     const background = new Sprite(texture);
     background.anchor.set(0.5);
     background.position.set(width / 2, height / 2);
-    const scaleX = width / texture.width;
-    const scaleY = height / texture.height;
+    // const scaleX = width / texture.width;
+    // const scaleY = height / texture.height;
+    const scaleX = 1;
+    const scaleY = 1;
     background.scale.set(pick.flipX ? -scaleX : scaleX, pick.flipY ? -scaleY : scaleY);
     if (biome.tint !== 0xffffff) background.tint = biome.tint;
     this.groundLayer.addChild(background);
