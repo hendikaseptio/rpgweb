@@ -6,8 +6,8 @@ import {
 } from "@darklands/world-generator";
 
 export interface ExplorationState {
+  /** Hanya region yang pernah dilalui pemain; sisanya Unknown (hitam). */
   visited: Set<string>;
-  discovered: Set<string>;
 }
 
 export type RegionLookup = (regionId: string) => GeneratedRegion | undefined;
@@ -21,12 +21,11 @@ export interface MapViewState {
 /** Ukuran thumbnail tiap region di canvas World Map (pixel internal). */
 export const THUMBNAIL_SIZE = 16;
 
-/** Kepekatan thumbnail untuk region yang sudah ditemukan tapi belum dikunjungi. */
-const DISCOVERED_ALPHA = 0.55;
-
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 8;
 const ZOOM_STEP = 1.25;
+/** Zoom awal saat peta dibuka: fokus ke region pemain agar posisinya jelas terlihat. */
+const INITIAL_ZOOM = 4;
 
 const BIOME_ORDER: readonly BiomeId[] = [
   "grassland",
@@ -58,9 +57,10 @@ interface DragState {
 }
 
 /**
- * Overlay World Map (tombol M): tiap sel region menampilkan thumbnail mini
- * dari data tile region tersebut, dengan fog of war (Visited / Discovered / Unknown)
- * dan posisi pemain. Peta bisa di-zoom (wheel / tombol + -) dan di-pan dengan drag.
+ * Modal World Map full-screen (tombol M / tombol ×): tiap region yang pernah
+ * dikunjungi menampilkan thumbnail mini dari data tile-nya, region lain hitam.
+ * Peta dibuka dengan zoom fokus ke pemain, bisa di-zoom (wheel / + -),
+ * di-pan dengan drag, dan di-center ulang ke pemain.
  */
 export class WorldMapUI {
   private readonly root: HTMLDivElement;
@@ -71,13 +71,13 @@ export class WorldMapUI {
   private readonly zoomLabelEl: HTMLElement;
   private readonly zoomOutButton: HTMLButtonElement;
   private readonly zoomInButton: HTMLButtonElement;
-  private readonly resetButton: HTMLButtonElement;
+  private readonly centerButton: HTMLButtonElement;
 
   private readonly thumbnailCache = new Map<string, HTMLCanvasElement>();
   private args: RenderArgs | null = null;
   private defaultInfo = "";
 
-  private zoom = 1;
+  private zoom = INITIAL_ZOOM;
   private offsetX = 0;
   private offsetY = 0;
   private drag: DragState | null = null;
@@ -93,17 +93,32 @@ export class WorldMapUI {
     header.className = "worldmap-header";
     const title = document.createElement("h1");
     title.textContent = "WORLD MAP";
+
+    const headerRight = document.createElement("div");
+    headerRight.className = "worldmap-header-right";
     this.seedEl = document.createElement("span");
     this.seedEl.className = "worldmap-seed";
-    header.append(title, this.seedEl);
+    const closeButton = document.createElement("button");
+    closeButton.type = "button";
+    closeButton.className = "worldmap-close";
+    closeButton.textContent = "×";
+    closeButton.title = "Close map (Esc)";
+    closeButton.setAttribute("aria-label", "Close map");
+    closeButton.addEventListener("click", () => this.close());
+    headerRight.append(this.seedEl, closeButton);
+
+    header.append(title, headerRight);
     panel.appendChild(header);
 
+    const stage = document.createElement("div");
+    stage.className = "worldmap-stage";
     this.canvas = document.createElement("canvas");
     this.canvas.className = "worldmap-canvas";
     const ctx = this.canvas.getContext("2d");
     if (!ctx) throw new Error("2D canvas context tidak tersedia");
     this.ctx = ctx;
-    panel.appendChild(this.canvas);
+    stage.appendChild(this.canvas);
+    panel.appendChild(stage);
 
     const toolbar = document.createElement("div");
     toolbar.className = "worldmap-toolbar";
@@ -115,10 +130,13 @@ export class WorldMapUI {
     this.zoomInButton = this.createToolbarButton("+", "Zoom in", () => {
       this.zoomAtCenter(this.zoom * ZOOM_STEP);
     });
-    this.resetButton = this.createToolbarButton("Reset", "Reset zoom & pan", () => {
-      this.resetView();
+    this.centerButton = this.createToolbarButton("Center", "Center map on player", () => {
+      if (this.args) {
+        this.centerOnRegion(this.args.current);
+        this.redraw();
+      }
     });
-    toolbar.append(this.zoomOutButton, this.zoomLabelEl, this.zoomInButton, this.resetButton);
+    toolbar.append(this.zoomOutButton, this.zoomLabelEl, this.zoomInButton, this.centerButton);
     panel.appendChild(toolbar);
 
     this.infoEl = document.createElement("div");
@@ -184,14 +202,13 @@ export class WorldMapUI {
       legend.appendChild(this.createLegendItem(config.label, toCssColor(config.mapColor)));
     }
     legend.appendChild(this.createLegendItem("Visited", "#f0e6c8"));
-    legend.appendChild(this.createLegendItem("Discovered", "rgba(240, 230, 200, 0.45)"));
     legend.appendChild(this.createLegendItem("Unknown", toCssColor(UNKNOWN_REGION_COLOR)));
     panel.appendChild(legend);
 
     const footer = document.createElement("div");
     footer.className = "worldmap-footer";
     footer.textContent =
-      "[M] Close Map · Wheel: zoom · Drag: pan · World Map is not a teleport — travel by clicking the edge arrows in a region";
+      "[M] or × Close Map · Wheel: zoom · Drag: pan · Center: focus player · Unexplored regions stay black";
     panel.appendChild(footer);
 
     this.root.appendChild(panel);
@@ -214,11 +231,13 @@ export class WorldMapUI {
     lookup: RegionLookup,
   ): void {
     this.root.classList.remove("hidden");
-    this.zoom = MIN_ZOOM;
-    this.offsetX = 0;
-    this.offsetY = 0;
+    this.args = { world, state, current, lookup };
+    this.canvas.width = world.width * THUMBNAIL_SIZE;
+    this.canvas.height = world.height * THUMBNAIL_SIZE;
+    this.zoom = INITIAL_ZOOM;
     this.drag = null;
-    this.render(world, state, current, lookup);
+    this.centerOnRegion(current);
+    this.redraw();
   }
 
   close(): void {
@@ -238,6 +257,19 @@ export class WorldMapUI {
 
   // ---------------------------------------------------------------- viewport
 
+  /** Pusatkan viewport ke region pemain tanpa mengubah level zoom. */
+  private centerOnRegion(region: WorldRegion): void {
+    const args = this.args;
+    if (!args) return;
+    const mapSize = args.world.width * THUMBNAIL_SIZE;
+    this.offsetX = this.canvas.width / 2 - (region.x + 0.5) * THUMBNAIL_SIZE * this.zoom;
+    this.offsetY = this.canvas.height / 2 - (region.y + 0.5) * THUMBNAIL_SIZE * this.zoom;
+    // Peta selalu persegi (width == height); clamp memakai ukuran peta aktual.
+    const scaled = mapSize * this.zoom;
+    this.offsetX = Math.min(0, Math.max(this.canvas.width - scaled, this.offsetX));
+    this.offsetY = Math.min(0, Math.max(this.canvas.height - scaled, this.offsetY));
+  }
+
   private setZoomAt(nextZoom: number, anchorX: number, anchorY: number): void {
     const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
     if (clamped === this.zoom) return;
@@ -254,13 +286,6 @@ export class WorldMapUI {
 
   private zoomAtCenter(nextZoom: number): void {
     this.setZoomAt(nextZoom, this.canvas.width / 2, this.canvas.height / 2);
-  }
-
-  private resetView(): void {
-    this.zoom = MIN_ZOOM;
-    this.offsetX = 0;
-    this.offsetY = 0;
-    this.redraw();
   }
 
   private panTo(event: PointerEvent): void {
@@ -315,16 +340,13 @@ export class WorldMapUI {
     ctx.translate(this.offsetX, this.offsetY);
     ctx.scale(this.zoom, this.zoom);
 
-    // Region yang sudah dicapai digambar dengan thumbnail; sisanya tetap gelap (Unknown).
+    // Hanya region yang pernah dilalui yang tampil; sisanya tetap hitam (Unknown).
     for (let y = 0; y < world.height; y++) {
       for (let x = 0; x < world.width; x++) {
         const region = world.regions[y][x];
-        const isVisited = state.visited.has(region.id);
-        const isDiscovered = state.discovered.has(region.id);
-        if (!isVisited && !isDiscovered) continue;
+        if (!state.visited.has(region.id)) continue;
 
         const thumbnail = this.getThumbnail(region, lookup);
-        ctx.globalAlpha = isVisited ? 1 : DISCOVERED_ALPHA;
         if (thumbnail) {
           ctx.drawImage(thumbnail, x * cell, y * cell);
         } else {
@@ -334,7 +356,6 @@ export class WorldMapUI {
         }
       }
     }
-    ctx.globalAlpha = 1;
 
     // Grid tipis supaya batas antar region tetap terbaca (tebal konstan di layar).
     ctx.strokeStyle = "rgba(0, 0, 0, 0.28)";
@@ -368,8 +389,6 @@ export class WorldMapUI {
     this.zoomLabelEl.textContent = `${Math.round(this.zoom * 100)}%`;
     this.zoomOutButton.disabled = this.zoom <= MIN_ZOOM;
     this.zoomInButton.disabled = this.zoom >= MAX_ZOOM;
-    this.resetButton.disabled =
-      this.zoom === MIN_ZOOM && this.offsetX === 0 && this.offsetY === 0;
     this.canvas.style.cursor = this.drag
       ? "grabbing"
       : this.zoom > MIN_ZOOM
@@ -378,7 +397,7 @@ export class WorldMapUI {
 
     this.defaultInfo =
       `Region (${current.x}, ${current.y}) · ${BIOME_CONFIG[current.biome].label}` +
-      ` · Visited ${state.visited.size} · Discovered ${state.discovered.size}`;
+      ` · Visited ${state.visited.size}`;
     this.infoEl.textContent = this.defaultInfo;
   }
 
@@ -421,14 +440,11 @@ export class WorldMapUI {
     const state = this.args?.state;
     if (!state) return;
 
-    const isVisited = state.visited.has(region.id);
-    const isDiscovered = state.discovered.has(region.id);
-    if (isVisited || isDiscovered) {
-      const status = isVisited ? "Visited" : "Discovered";
+    if (state.visited.has(region.id)) {
       this.infoEl.textContent =
-        `Region (${region.x}, ${region.y}) · ${BIOME_CONFIG[region.biome].label} · ${status}`;
+        `Region (${region.x}, ${region.y}) · ${BIOME_CONFIG[region.biome].label} · Visited`;
     } else {
-      // Jangan bocorkan biome region yang belum ditemukan.
+      // Jangan bocorkan biome region yang belum pernah dikunjungi.
       this.infoEl.textContent = `Region (${region.x}, ${region.y}) · Unknown`;
     }
   }

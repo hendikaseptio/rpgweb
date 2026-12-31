@@ -39,9 +39,9 @@ export class Hud {
     parent.appendChild(root);
   }
 
-  updateRegion(region: WorldRegion, visitedCount: number, discoveredCount: number): void {
+  updateRegion(region: WorldRegion, visitedCount: number): void {
     const config = BIOME_CONFIG[region.biome];
     this.biomeEl.textContent = config.label;
-    this.regionEl.textContent = `Region ${region.x}, ${region.y} · Visited ${visitedCount} · Discovered ${discoveredCount}`;
+    this.regionEl.textContent = `Region ${region.x}, ${region.y} · Visited ${visitedCount}`;
   }
 }

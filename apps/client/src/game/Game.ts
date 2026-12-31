@@ -1,6 +1,5 @@
 import { Application, Container } from "pixi.js";
 import {
-  DIRECTIONS,
   DIRECTION_VECTORS,
   OPPOSITE_DIRECTION,
   TILE_SIZE,
@@ -27,11 +26,16 @@ const KEY_TO_DIRECTION: Record<string, Direction> = {
   arrowright: "east",
 };
 
-const NEIGHBOR_DELTAS = [
-  { x: 0, y: -1 },
-  { x: 1, y: 0 },
-  { x: 0, y: 1 },
-  { x: -1, y: 0 },
+/** Tetangga A* 8 arah: 4 lurus (biaya 1) + 4 diagonal (biaya akar 2). */
+const PATH_NEIGHBORS = [
+  { x: 0, y: -1, cost: 1 },
+  { x: 1, y: 0, cost: 1 },
+  { x: 0, y: 1, cost: 1 },
+  { x: -1, y: 0, cost: 1 },
+  { x: 1, y: -1, cost: Math.SQRT2 },
+  { x: 1, y: 1, cost: Math.SQRT2 },
+  { x: -1, y: 1, cost: Math.SQRT2 },
+  { x: -1, y: -1, cost: Math.SQRT2 },
 ];
 
 function clamp(value: number, min: number, max: number): number {
@@ -43,8 +47,8 @@ export class Game {
   private readonly app = new Application();
   private readonly world: WorldMapData;
   private readonly regionCache = new Map<string, GeneratedRegion>();
+  /** Region yang pernah dilalui pemain; sisanya tetap Unknown (hitam) di World Map. */
   private readonly visited = new Set<string>();
-  private readonly discovered = new Set<string>();
 
   private renderer!: RegionRenderer;
   private edgeArrows!: EdgeArrows;
@@ -107,7 +111,6 @@ export class Game {
           playerTile: { ...this.player.tile },
           destination: this.player.destinationTile,
           visited: [...this.visited],
-          discovered: [...this.discovered],
           mapOpen: this.mapUI.isOpen,
           screen: { w: this.app.screen.width, h: this.app.screen.height },
           layer: { x: this.worldLayer.x, y: this.worldLayer.y, scale: this.worldLayer.scale.x },
@@ -268,42 +271,111 @@ export class Game {
     this.player.setPath([next]);
   }
 
-  /** Klik tile: cari jalur terpendek (BFS 4 arah) lalu masukkan ke antrean gerak pemain. */
+  /**
+   * Klik tile: A* 8 arah (termasuk diagonal) dengan heuristic jarak octile,
+   * supaya jalur pemain efisien dan tidak selalu menyiku.
+   * Diagonal hanya diizinkan bila kedua tile ortogonal di sampingnya juga valid
+   * (tidak memotong sudut saat nanti ada obstacle).
+   */
   private findPathTo(target: TilePoint): TilePoint[] {
     const start = this.player.destinationTile;
     if (start.x === target.x && start.y === target.y) return [];
 
     const { width, height } = this.generated;
+    const size = width * height;
     const startIndex = start.y * width + start.x;
     const targetIndex = target.y * width + target.x;
-    const prev = new Int32Array(width * height).fill(-1);
-    prev[startIndex] = startIndex;
+    const walkable = (x: number, y: number): boolean =>
+      x >= 0 && y >= 0 && x < width && y < height;
 
-    const queue: number[] = [startIndex];
-    for (let head = 0; head < queue.length; head++) {
-      const current = queue[head];
+    const gScore = new Float64Array(size).fill(Infinity);
+    const fScore = new Float64Array(size).fill(Infinity);
+    const cameFrom = new Int32Array(size).fill(-1);
+    const closed = new Uint8Array(size);
+    const heap: number[] = [];
+
+    const heuristic = (x: number, y: number): number => {
+      const dx = Math.abs(x - target.x);
+      const dy = Math.abs(y - target.y);
+      return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+    };
+
+    const push = (index: number): void => {
+      heap.push(index);
+      let child = heap.length - 1;
+      while (child > 0) {
+        const parent = (child - 1) >> 1;
+        if (fScore[heap[parent]] <= fScore[heap[child]]) break;
+        const tmp = heap[parent];
+        heap[parent] = heap[child];
+        heap[child] = tmp;
+        child = parent;
+      }
+    };
+
+    const pop = (): number => {
+      const top = heap[0];
+      const last = heap.pop() as number;
+      if (heap.length > 0) {
+        heap[0] = last;
+        let parent = 0;
+        for (;;) {
+          const left = parent * 2 + 1;
+          const right = left + 1;
+          let smallest = parent;
+          if (left < heap.length && fScore[heap[left]] < fScore[heap[smallest]]) smallest = left;
+          if (right < heap.length && fScore[heap[right]] < fScore[heap[smallest]]) smallest = right;
+          if (smallest === parent) break;
+          const tmp = heap[parent];
+          heap[parent] = heap[smallest];
+          heap[smallest] = tmp;
+          parent = smallest;
+        }
+      }
+      return top;
+    };
+
+    gScore[startIndex] = 0;
+    fScore[startIndex] = heuristic(start.x, start.y);
+    push(startIndex);
+
+    while (heap.length > 0) {
+      const current = pop();
       if (current === targetIndex) break;
+      if (closed[current]) continue;
+      closed[current] = 1;
 
       const cx = current % width;
       const cy = (current / width) | 0;
-      for (const delta of NEIGHBOR_DELTAS) {
+
+      for (const delta of PATH_NEIGHBORS) {
         const nx = cx + delta.x;
         const ny = cy + delta.y;
-        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-        const ni = ny * width + nx;
-        if (prev[ni] !== -1) continue;
-        prev[ni] = current;
-        queue.push(ni);
+        if (!walkable(nx, ny)) continue;
+        if (delta.x !== 0 && delta.y !== 0) {
+          if (!walkable(cx + delta.x, cy) || !walkable(cx, cy + delta.y)) continue;
+        }
+
+        const neighbor = ny * width + nx;
+        if (closed[neighbor]) continue;
+
+        const tentative = gScore[current] + delta.cost;
+        if (tentative < gScore[neighbor]) {
+          gScore[neighbor] = tentative;
+          cameFrom[neighbor] = current;
+          fScore[neighbor] = tentative + heuristic(nx, ny);
+          push(neighbor);
+        }
       }
     }
 
-    if (prev[targetIndex] === -1) return [];
+    if (cameFrom[targetIndex] === -1) return [];
 
     const path: TilePoint[] = [];
     let current = targetIndex;
     while (current !== startIndex) {
       path.push({ x: current % width, y: (current / width) | 0 });
-      current = prev[current];
+      current = cameFrom[current];
     }
     return path.reverse();
   }
@@ -331,16 +403,9 @@ export class Game {
     this.edgeArrows.render(generated);
     this.clearPathPreview();
 
-    // Fog of war: region dikunjungi + tetangga langsung menjadi discovered.
+    // Fog of war: hanya region yang benar-benar dikunjungi yang tercatat.
+    // Region tetangga yang belum pernah dilalui tetap Unknown (hitam) di World Map.
     this.visited.add(region.id);
-    this.discovered.add(region.id);
-    for (const direction of DIRECTIONS) {
-      const neighbor = this.neighborOf(region, direction);
-      if (!neighbor) continue;
-      this.discovered.add(neighbor.id);
-      // Data tile tetangga disiapkan lebih awal agar thumbnail-nya tampil di World Map.
-      this.ensureRegion(neighbor);
-    }
 
     const spawn = this.resolveSpawn(generated, travelDirection);
     if (!this.player) {
@@ -354,13 +419,10 @@ export class Game {
     this.camY = this.player.pixelY;
     this.applyCamera();
 
-    this.hud.updateRegion(region, this.visited.size, this.discovered.size);
+    this.hud.updateRegion(region, this.visited.size);
     if (this.mapUI.isOpen) {
-      this.mapUI.render(
-        this.world,
-        { visited: this.visited, discovered: this.discovered },
-        region,
-        (id) => this.regionCache.get(id),
+      this.mapUI.render(this.world, { visited: this.visited }, region, (id) =>
+        this.regionCache.get(id),
       );
     }
   }
@@ -398,11 +460,8 @@ export class Game {
       this.mapUI.close();
     } else {
       this.clearPathPreview();
-      this.mapUI.open(
-        this.world,
-        { visited: this.visited, discovered: this.discovered },
-        this.currentRegion,
-        (id) => this.regionCache.get(id),
+      this.mapUI.open(this.world, { visited: this.visited }, this.currentRegion, (id) =>
+        this.regionCache.get(id),
       );
     }
   }
