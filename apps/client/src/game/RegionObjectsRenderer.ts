@@ -35,51 +35,77 @@ const SHADOW_ALPHA_NIGHT = 0.18;
 
 /**
  * Ukuran visual vegetasi dalam TILE (lebar × tinggi).
- * 1 = satu tile penuh (TILE_SIZE px). Ubah angka di sini untuk resize —
- * nilainya dibulatkan dari resolusi asli aset, jadi bebas distorsi berat.
+ * 1 = satu tile penuh (TILE_SIZE px).
+ *
+ * INVARIAN: rasio w/h HARUS sama dengan rasio pixel aset PNG-nya, supaya
+ * sprite tidak ketarik (distorsi). Nilai di bawah adalah hasil fit aset ke
+ * dalam kotak maksimum yang diinginkan (tidak pernah melebihi ukuran rencana),
+ * dibulatkan ke 0.05 tile. Kalau mengganti aset atau menambah varian, hitung
+ * ulang — di mode dev ada `assertVegetationAspect()` yang memperingatkan kalau
+ * rasio meleset > 4%.
  */
 export const VEGETATION_SIZE_TILES: Record<VegetationVariant, { w: number; h: number }> = {
   // Oak
-  oak: { w: 7, h: 5.5 },
+  oak: { w: 6.9, h: 5.5 },
   oak2: { w: 6.5, h: 5.5 },
-  oakdead: { w: 5.5, h: 4.5 },
+  oakdead: { w: 5.5, h: 4.45 },
   oakroot: { w: 3, h: 2 },
-  logoak: { w: 3.5, h: 2 },
-  logoak2: { w: 3, h: 1.5 },
-  logtree: { w: 2.5, h: 1.5 },
-  logtree2: { w: 2.5, h: 1.25 },
+  logoak: { w: 3.5, h: 1.8 },
+  logoak2: { w: 2.5, h: 1.5 },
+  logtree: { w: 2.25, h: 1.5 },
+  logtree2: { w: 2.45, h: 1.25 },
   // Pine
-  pine1: { w: 4, h: 7 },
-  pine2: { w: 4, h: 7 },
+  pine1: { w: 3.95, h: 7 },
+  pine2: { w: 4, h: 6.75 },
   pine3: { w: 4, h: 7 },
-  pinelarge1: { w: 5, h: 9 },
-  pinelarge2: { w: 5, h: 9 },
-  pinelarge3: { w: 5, h: 9 },
-  pinedead: { w: 3, h: 7 },
-  pinelargedead: { w: 4, h: 9 },
+  pinelarge1: { w: 5, h: 8.8 },
+  pinelarge2: { w: 5, h: 8.45 },
+  pinelarge3: { w: 5, h: 8.7 },
+  pinedead: { w: 3, h: 6.6 },
+  pinelargedead: { w: 4, h: 8.8 },
   // Brich (birch)
-  brich1: { w: 4, h: 5.5 },
-  brich2: { w: 4, h: 5.5 },
-  brich3: { w: 4, h: 5.5 },
-  deadbrich: { w: 4, h: 5.5 },
-  deadbrich2: { w: 4.5, h: 2.5 },
-  logbrich: { w: 2.5, h: 1.75 },
-  logbrich2: { w: 3, h: 2.5 },
+  brich1: { w: 4, h: 5.05 },
+  brich2: { w: 4, h: 5.05 },
+  brich3: { w: 4, h: 5.05 },
+  deadbrich: { w: 4, h: 5.4 },
+  deadbrich2: { w: 4.5, h: 2.4 },
+  logbrich: { w: 2.4, h: 1.75 },
+  logbrich2: { w: 3, h: 2.45 },
   root: { w: 1.5, h: 1.25 },
   // Bush
-  bushes: { w: 1.25, h: 1 },
-  bushessmall: { w: 1, h: 0.75 },
-  busheslarge: { w: 2, h: 1.5 },
+  bushes: { w: 1.2, h: 1 },
+  bushessmall: { w: 0.9, h: 0.75 },
+  busheslarge: { w: 1.9, h: 1.5 },
   // Berry
-  berry: { w: 1.5, h: 1.5 },
-  berryblue: { w: 1.5, h: 1.5 },
-  berryred: { w: 1.5, h: 1.5 },
+  berry: { w: 1.5, h: 1.4 },
+  berryblue: { w: 1.5, h: 1.4 },
+  berryred: { w: 1.5, h: 1.3 },
 };
 
 /** Ukuran varian dalam px world (fallback 1×1 tile bila belum terdaftar). */
 function sizePx(variant: VegetationVariant): { w: number; h: number } {
   const size = VEGETATION_SIZE_TILES[variant] ?? { w: 1, h: 1 };
   return { w: size.w * TILE_SIZE, h: size.h * TILE_SIZE };
+}
+
+/**
+ * Cek di mode dev: rasio w/h tiap varian dibandingkan rasio pixel asetnya.
+ * Meleset > 4% berarti sprite ketarik (distorsi) — umumnya terjadi saat aset
+ * diganti tanpa menghitung ulang VEGETATION_SIZE_TILES.
+ */
+function assertVegetationAspect(textures: VegetationTextures): void {
+  if (!import.meta.env.DEV) return;
+  const bad: string[] = [];
+  for (const key of Object.keys(VEGETATION_SIZE_TILES) as VegetationVariant[]) {
+    const texture = textures.variant[key];
+    const size = VEGETATION_SIZE_TILES[key];
+    if (!texture || !texture.width || !texture.height) continue;
+    const err = Math.abs(size.w / size.h / (texture.width / texture.height) - 1);
+    if (err > 0.04) bad.push(`${key} ${(err * 100).toFixed(1)}%`);
+  }
+  if (bad.length) {
+    console.warn(`[vegetation] rasio ukuran meleset dari aset: ${bad.join(", ")}`);
+  }
 }
 
 /**
@@ -96,7 +122,9 @@ export class RegionObjectsRenderer {
   readonly layer = new Container();
   readonly items: RenderedRegionObject[] = [];
 
-  constructor(private readonly textures: VegetationTextures) {}
+  constructor(private readonly textures: VegetationTextures) {
+    assertVegetationAspect(textures);
+  }
 
   render(objects: RegionObject[]): void {
     this.clear();

@@ -3,8 +3,8 @@ export const WORLD_SIZE = 64;
 
 /**
  * Ukuran satu region dalam tile.
- * 48x48 dipilih agar lebar jalan di background grassland (2048 px, jalan ~84 px)
- * setara ~2 tile: 84 * 48 / 2048 = ~1.97 tile.
+ * 56x56 dipilih agar lebar jalan di background grassland (2048 px, jalan ~84 px)
+ * tetap sekitar 2 tile saat direntangkan ke lebar region (84 * 56 / 2048 = ~2.3 tile).
  */
 export const REGION_WIDTH = 56;
 export const REGION_HEIGHT = 56;

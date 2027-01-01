@@ -4,7 +4,7 @@ export const WORLD_SEED = 39297;
 /** Region awal pemain: kota utama di tengah dunia (32, 32). */
 export const START_REGION = { x: 32, y: 32 };
 
-/** Zoom kamera: tile 32 px logis dirender 64 px di layar (tekstur 64 px = 1:1). */
+/** Zoom kamera: tile 36 px logis dirender 46,8 px di layar (36 x 1.3). */
 export const CAMERA_ZOOM = 1.3;
 
 /** Kecepatan gerak pemain dalam tile per detik. */
